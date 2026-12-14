@@ -54,6 +54,7 @@ class ContractIngestionTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder encoder;
     @Autowired TokenService tokens;
+    @Autowired ContractIngestionService ingestion;
     @LocalServerPort int port;
 
     // fresh tenants per test: no cleanup, no ordering between tests
@@ -176,6 +177,20 @@ class ContractIngestionTest {
     }
 
     @Test
+    void contractsLeftUploadedOrProcessingByARestartAreIndexedAgain() {
+        // as a stop leaves them: row and stored file committed, ingestion never finished
+        UUID uploaded = stuckContract("UPLOADED", "Clause apres redemarrage.");
+        UUID processing = stuckContract("PROCESSING", "Autre clause interrompue.");
+
+        ingestion.resumePending();
+
+        awaitStatus(uploaded, "READY");
+        awaitStatus(processing, "READY");
+        assertThat(chunks(alice, processing, "")).bodyJson().extractingPath("$.content[0].content").asString()
+                .contains("Autre clause interrompue.");
+    }
+
+    @Test
     void unsupportedTypeIsRejectedWithoutCreatingContract() {
         assertProblem(upload(alice, "notes.txt", "hello".getBytes()), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
         assertProblem(upload(alice, "faux.pdf", ContractFiles.docx("Titre", "Corps")), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
@@ -252,6 +267,16 @@ class ContractIngestionTest {
         } catch (java.io.UnsupportedEncodingException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private UUID stuckContract(String status, String text) {
+        UUID id = jdbc.queryForObject("""
+                        insert into contracts (organization_id, uploaded_by, title, file_name, status)
+                        select ?, id, 'Contrat', 'contrat.pdf', ? from users where email = ? returning id""",
+                UUID.class, aliceOrg, status, alice);
+        jdbc.update("insert into contract_files (contract_id, organization_id, content) values (?, ?, ?)",
+                id, aliceOrg, ContractFiles.pdf(new ContractFiles.Page(null, List.of(text))));
+        return id;
     }
 
     private int chunkCount(UUID id) {

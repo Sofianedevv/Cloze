@@ -66,7 +66,7 @@ public class ContractController {
                     "A non-empty file whose name has at most " + MAX_FILE_NAME + " characters is required");
         }
         byte[] bytes = file.getBytes();
-        ContractFileType type = ContractFileType.detect(fileName, bytes).orElseThrow(() ->
+        ContractFileType.detect(fileName, bytes).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Only PDF and DOCX files are accepted"));
         // an upload is parsed, embedded (paid) and stored: it counts against the same hourly quota as questions and analyses
         quota.acquire(user.organizationId());
@@ -77,7 +77,7 @@ public class ContractController {
             files.save(saved.getId(), user.organizationId(), bytes);
             return saved;
         });
-        ingestion.ingest(contract.getId(), user.organizationId(), bytes, type);
+        ingestion.ingest(contract.getId(), user.organizationId());
         return ResponseEntity.accepted()
                 .location(URI.create("/api/contracts/" + contract.getId()))
                 .body(ContractResponse.from(contract));

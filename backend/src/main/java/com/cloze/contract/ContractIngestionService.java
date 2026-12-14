@@ -7,6 +7,8 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.EmbeddingOptions;
 import org.springframework.ai.embedding.TokenCountBatchingStrategy;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -28,26 +30,60 @@ public class ContractIngestionService {
     private final TokenCountBatchingStrategy batching = new TokenCountBatchingStrategy();
 
     private final ContractRepository contracts;
+    private final ContractFileStore files;
     private final ContractTextExtractor extractor;
     private final EmbeddingModel embeddingModel;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
 
-    public ContractIngestionService(ContractRepository contracts, ContractTextExtractor extractor,
+    public ContractIngestionService(ContractRepository contracts, ContractFileStore files, ContractTextExtractor extractor,
                                     EmbeddingModel embeddingModel, JdbcTemplate jdbc, TransactionTemplate tx) {
         this.contracts = contracts;
+        this.files = files;
         this.extractor = extractor;
         this.embeddingModel = embeddingModel;
         this.jdbc = jdbc;
         this.tx = tx;
     }
 
-    // shortcut: the file lives only in memory until processed, so a restart leaves the contract UPLOADED/PROCESSING
-    // for good; persist the bytes and resume on startup when uploads must survive restarts
+    /**
+     * Only ids are queued: the file is read back from contract_files when the task runs, so pending uploads cost no memory
+     * and at most one file per executor thread (spring.task.execution.pool.max-size) is held at a time.
+     */
     @Async
-    public void ingest(UUID contractId, UUID organizationId, byte[] bytes, ContractFileType type) {
+    public void ingest(UUID contractId, UUID organizationId) {
+        process(contractId, organizationId);
+    }
+
+    /**
+     * Contracts left UPLOADED or PROCESSING by a stop or crash are indexed again, one after the other, off the startup thread.
+     * shortcut: assumes a single backend instance; with several, a starting instance would also take the contracts another
+     * one is processing (claim them with a lease column before scaling out).
+     */
+    @Async
+    @EventListener(ApplicationReadyEvent.class)
+    public void resumePending() {
+        // system task across tenants: each contract is then processed with its own organization id
+        jdbc.query("select id, organization_id from contracts where status in ('UPLOADED', 'PROCESSING') order by created_at",
+                        (rs, i) -> new UUID[] {rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)})
+                .forEach(c -> {
+                    log.info("Resuming ingestion of contract {}", c[0]);
+                    process(c[0], c[1]);
+                });
+    }
+
+    private void process(UUID contractId, UUID organizationId) {
         contracts.updateStatus(contractId, organizationId, ContractStatus.PROCESSING, null);
         try {
+            Contract contract = contracts.findByIdAndOrganizationId(contractId, organizationId).orElse(null);
+            if (contract == null) {
+                log.info("Contract {} was deleted before its ingestion", contractId);
+                return;
+            }
+            byte[] bytes = files.find(contractId, organizationId)
+                    .orElseThrow(() -> new IngestionException("The uploaded file is missing. Upload the contract again.", null));
+            ContractFileType type = ContractFileType.detect(contract.getFileName(), bytes)
+                    .orElseThrow(() -> new IngestionException("Only PDF and DOCX files are accepted.", null));
             List<Document> chunks = splitter.apply(extractor.extract(bytes, type));
             if (chunks.isEmpty()) {
                 throw new IngestionException("No text found in the file: scanned documents (images) are not supported.", null);
