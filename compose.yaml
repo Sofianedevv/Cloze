@@ -1,0 +1,9 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: cloze
+      POSTGRES_USER: cloze
+      POSTGRES_PASSWORD: cloze
+    ports:
+      - "5432:5432"
