@@ -67,6 +67,10 @@ Les tests (`ContractTenantIsolationTest`, `ContractIngestionTest`, `ContractText
 | GET | `/api/contracts/{id}` | `ContractResponse` (statut `UPLOADED → PROCESSING → READY \| FAILED`, `failureReason`) ou 404 |
 | GET | `/api/contracts/{id}/chunks?page=0&size=20` | page de chunks par `chunk_index` (`size` ≤ 100) ou 404 |
 | DELETE | `/api/contracts/{id}` | 204 (chunks et runs supprimés en cascade) ou 404 |
+| GET | `/api/risk-rules` | 200 règles de l'organisation, triées par code |
+| POST | `/api/risk-rules` (`code` `[A-Z][A-Z0-9_]{1,49}`, `title` ≤ 200, `description` ≤ 2000, `severity`) | 201 + `Location` ; 400 ; 409 si le code existe déjà dans l'organisation ou si elle a déjà 50 règles |
+| PUT | `/api/risk-rules/{id}` (`title`, `description`, `severity`, `enabled` ; le code ne change pas) | 200 ou 404 |
+| DELETE | `/api/risk-rules/{id}` | 204 ou 404 |
 | POST | `/api/contracts/{id}/ask/stream` (`{"question"}`) | flux SSE `status`, `citations`, `token`, `refusal`, `done`, `error` ; avant le flux : 400, 404, 409, 429 (voir « Erreurs ») |
 | GET | `/api/contracts/{id}/analysis` | 200 `ContractAnalysisResponse` de la dernière analyse réussie (sans appel au modèle ni quota), 204 si le contrat n'a jamais été analysé, 404 |
 | POST | `/api/contracts/{id}/analysis` (sans corps) | 200 `ContractAnalysisResponse` ; 404, 409, 429, 502 (voir « Erreurs ») |

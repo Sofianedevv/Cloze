@@ -25,6 +25,7 @@ interface ContractRow {
     <header class="topbar">
       <span class="wordmark">Cloze</span>
       <span class="spacer"></span>
+      <a class="btn ghost" routerLink="/rules">Règles de risque</a>
       <span class="account muted">{{ auth.email() }}</span>
       <button class="btn ghost" type="button" (click)="logout()"><app-icon name="logout" />Se déconnecter</button>
     </header>

@@ -4,6 +4,7 @@ import { LoginPage } from './auth/login.page';
 import { RegisterPage } from './auth/register.page';
 import { ContractsPage } from './contracts/contracts.page';
 import { LandingPage } from './landing/landing.page';
+import { RulesPage } from './rules/rules.page';
 
 export const routes: Routes = [
   { path: 'login', component: LoginPage, canActivate: [guestGuard], title: 'Connexion · Cloze' },
@@ -18,5 +19,6 @@ export const routes: Routes = [
     canActivate: [authGuard],
     title: 'Audit · Cloze',
   },
+  { path: 'rules', component: RulesPage, canActivate: [authGuard], title: 'Règles de risque · Cloze' },
   { path: '**', redirectTo: '' },
 ];

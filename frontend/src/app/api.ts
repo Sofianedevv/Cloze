@@ -72,6 +72,32 @@ export interface ContractAnalysisResponse {
   createdAt: string;
 }
 
+/** RiskRuleController.RiskRuleResponse: the code is fixed once created. */
+export interface RiskRule {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  severity: RiskSeverity;
+  enabled: boolean;
+}
+
+/** RiskRuleController.CreateRiskRuleRequest; the organization comes from the token. */
+export interface CreateRiskRule {
+  code: string;
+  title: string;
+  description: string;
+  severity: RiskSeverity;
+}
+
+/** RiskRuleController.UpdateRiskRuleRequest. */
+export interface UpdateRiskRule {
+  title: string;
+  description: string;
+  severity: RiskSeverity;
+  enabled: boolean;
+}
+
 // Q&A stream: ContractQuestionService events, in order status -> citations -> token* -> done | refusal -> done | error.
 
 export type AnswerStatus = 'ANSWERED' | 'INSUFFICIENT_EVIDENCE';

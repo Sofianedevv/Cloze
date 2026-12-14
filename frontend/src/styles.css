@@ -132,13 +132,14 @@ kbd {
 @keyframes breathe { 50% { opacity: 0.3; } }
 
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
-.field input, .ask textarea {
+.field input, .field textarea, .field select, .ask textarea {
   height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong);
   background: var(--surface); color: var(--text); font-size: 14px; font-weight: 400;
   transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
 }
-.field input:focus, .ask textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.field input:focus, .field textarea:focus, .field select:focus, .ask textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .field input[aria-invalid='true'] { border-color: var(--negative); }
+.field textarea { height: auto; padding: 10px 12px; line-height: 20px; resize: vertical; }
 .field small { font-size: 12px; font-weight: 400; color: var(--muted); }
 .field small.invalid { color: var(--negative); }
 a.inline { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
@@ -296,6 +297,27 @@ app-pdf-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .sev[data-severity='CRITICAL'] { color: var(--sev-critical); background: var(--sev-critical-bg); }
 .sev[data-severity='HIGH'] { color: var(--sev-high); background: var(--sev-high-bg); }
 .sev[data-severity='MEDIUM'] { color: var(--sev-medium); background: var(--sev-medium-bg); }
+
+/* Risk rules: one card per rule, edited in place */
+.page.narrow { max-width: 880px; }
+.rule-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.rule { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.rule h2 { margin: 0; font-size: 15px; }
+.rule h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.rule p { margin: 0; }
+.rule header { display: flex; align-items: center; gap: 12px; }
+.rule.disabled h3, .rule.disabled .sev { opacity: 0.55; }
+.rule-form { display: flex; flex-direction: column; gap: 14px; }
+.form-actions { display: flex; gap: 8px; }
+.rule-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); }
+.rule-confirm > span { flex: 1; min-width: 200px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.switch:disabled { opacity: 0.45; cursor: default; }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.switch .track { position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--line-strong); transition: background-color var(--fast) var(--ease); }
+.switch .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 6px; background: #fff; transition: transform var(--fast) var(--ease); }
+.switch[aria-checked='true'] .track { background: var(--text); }
+.switch[aria-checked='true'] .track::after { transform: translateX(12px); }
 
 /* Q&A: a thread above, the composer pinned below */
 .thread { display: flex; flex-direction: column; gap: 16px; flex: 1; }
