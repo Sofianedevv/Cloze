@@ -50,7 +50,10 @@ export class PdfPane {
     if (!target) return 'Cliquez une citation pour l’afficher dans le document';
     switch (this.found()) {
       case true:
-        return `Page ${target.page} · extrait surligné`;
+        // the page the viewer scrolled to: pdf.js may find the quote elsewhere than the cited chunk's page
+        return this.page() === target.page
+          ? `Page ${target.page} · extrait surligné`
+          : `Page ${this.page()} · extrait surligné (cité page ${target.page})`;
       case false:
         return `Page ${target.page} · extrait introuvable tel quel dans le texte du PDF`;
       default:

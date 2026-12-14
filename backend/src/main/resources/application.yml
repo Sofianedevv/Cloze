@@ -28,7 +28,7 @@ spring:
         model: text-embedding-3-small
         dimensions: 1536
       chat:
-        model: ${OPENAI_CHAT_MODEL:gpt-4.1-mini}
+        model: ${OPENAI_CHAT_MODEL:gpt-4.1}
         # answers must stick to the excerpts; remove if the configured model rejects temperature (reasoning models)
         temperature: 0
 cloze:
@@ -42,8 +42,8 @@ cloze:
     min-relevance: ${RAG_MIN_RELEVANCE:0.35}
     max-chunks: 6
     # USD per million tokens of the configured chat model, for analysis_runs.estimated_cost
-    input-cost-per-million-tokens: ${OPENAI_CHAT_INPUT_COST:0.40}
-    output-cost-per-million-tokens: ${OPENAI_CHAT_OUTPUT_COST:1.60}
+    input-cost-per-million-tokens: ${OPENAI_CHAT_INPUT_COST:2.00}
+    output-cost-per-million-tokens: ${OPENAI_CHAT_OUTPUT_COST:8.00}
   analysis:
     # model calls for one full analysis, first try included: invalid JSON or schema is sent back with its errors
     max-attempts: ${ANALYSIS_MAX_ATTEMPTS:3}

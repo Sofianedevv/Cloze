@@ -7,5 +7,9 @@ spring:
       embedding: none
       chat: none
 cloze:
+  rag:
+    # fixed test rates: cost assertions check the formula, independently of the production model's default prices
+    input-cost-per-million-tokens: 0.40
+    output-cost-per-million-tokens: 1.60
   security:
     jwt-secret: test-only-jwt-secret-of-at-least-32-bytes
