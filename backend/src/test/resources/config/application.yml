@@ -1,6 +1,8 @@
 # Test-wide overrides (loaded on top of the main application.yml): the OpenAI client is replaced by
-# com.cloze.contract.DeterministicEmbeddingModel, imported by each @SpringBootTest.
+# com.cloze.contract.DeterministicEmbeddingModel and com.cloze.analysis.ScriptedChatModel,
+# imported by each @SpringBootTest.
 spring:
   ai:
     model:
       embedding: none
+      chat: none

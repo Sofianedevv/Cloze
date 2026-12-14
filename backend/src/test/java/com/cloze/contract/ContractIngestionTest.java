@@ -1,6 +1,7 @@
 package com.cloze.contract;
 
 import com.jayway.jsonpath.JsonPath;
+import com.cloze.analysis.ScriptedChatModel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +39,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
         properties = "spring.servlet.multipart.max-file-size=1MB")
 @AutoConfigureMockMvc
 @Testcontainers
-@Import(DeterministicEmbeddingModel.class)
+@Import({DeterministicEmbeddingModel.class, ScriptedChatModel.class})
 class ContractIngestionTest {
 
     @Container

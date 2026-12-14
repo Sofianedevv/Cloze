@@ -15,8 +15,7 @@ spring:
       max-request-size: 21MB
   ai:
     model:
-      # only embeddings are used for now: the other OpenAI auto-configurations stay off
-      chat: none
+      # embeddings + chat are used: the other OpenAI auto-configurations stay off
       image: none
       audio:
         speech: none
@@ -28,3 +27,16 @@ spring:
         # must match vector(1536) in contract_chunks.embedding
         model: text-embedding-3-small
         dimensions: 1536
+      chat:
+        model: ${OPENAI_CHAT_MODEL:gpt-4.1-mini}
+        # answers must stick to the excerpts; remove if the configured model rejects temperature (reasoning models)
+        temperature: 0
+cloze:
+  rag:
+    # fused score = 0.7 * cosine similarity + 0.3 * normalized ts_rank_cd; below it a chunk is not evidence.
+    # Calibrated per embedding model: re-check it when spring.ai.openai.embedding.model changes.
+    min-relevance: ${RAG_MIN_RELEVANCE:0.35}
+    max-chunks: 6
+    # USD per million tokens of the configured chat model, for analysis_runs.estimated_cost
+    input-cost-per-million-tokens: ${OPENAI_CHAT_INPUT_COST:0.40}
+    output-cost-per-million-tokens: ${OPENAI_CHAT_OUTPUT_COST:1.60}

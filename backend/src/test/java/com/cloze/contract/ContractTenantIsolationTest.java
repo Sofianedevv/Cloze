@@ -1,5 +1,6 @@
 package com.cloze.contract;
 
+import com.cloze.analysis.ScriptedChatModel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +29,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
-@Import(DeterministicEmbeddingModel.class)
+@Import({DeterministicEmbeddingModel.class, ScriptedChatModel.class})
 class ContractTenantIsolationTest {
 
     @Container
