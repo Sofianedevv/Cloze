@@ -1,0 +1,96 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { ContractResponse } from '../api';
+import { authInterceptor, errorInterceptor } from '../auth/interceptors';
+import { ContractsPage } from './contracts.page';
+
+const contract = (id: string, status: ContractResponse['status']): ContractResponse => ({
+  id,
+  title: `Contrat ${id}`,
+  fileName: `${id}.pdf`,
+  status,
+  failureReason: null,
+  createdAt: '2026-12-14T10:00:00Z',
+  updatedAt: '2026-12-14T10:00:00Z',
+});
+
+/** jsdom has no DragEvent: the page only reads these two members. */
+const drop = (file: File | null) =>
+  ({ preventDefault: vi.fn(), dataTransfer: { files: file ? [file] : [] } }) as unknown as DragEvent;
+
+describe('ContractsPage', () => {
+  let fixture: ComponentFixture<ContractsPage>;
+  let backend: HttpTestingController;
+  let el: HTMLElement;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(withInterceptors([authInterceptor, errorInterceptor])), provideHttpClientTesting()],
+    });
+    backend = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ContractsPage);
+    fixture.detectChanges();
+    el = fixture.nativeElement;
+  });
+
+  afterEach(() => backend.verify());
+
+  it('shows skeleton rows until the list arrives, then one row per contract with its status', () => {
+    expect(el.querySelectorAll('.skeleton-row')).toHaveLength(4);
+
+    backend.expectOne('/api/contracts').flush([contract('a', 'READY'), contract('b', 'PROCESSING')]);
+    fixture.detectChanges();
+
+    expect(el.querySelector('.skeleton-row')).toBeNull();
+    const statuses = Array.from(el.querySelectorAll('a.contract-row .status')).map((s) => s.textContent?.trim());
+    expect(statuses).toEqual(['Prêt', 'Indexation']);
+  });
+
+  it('guides the user when there is no contract yet', () => {
+    backend.expectOne('/api/contracts').flush([]);
+    fixture.detectChanges();
+
+    expect(el.querySelector('.empty-state')?.textContent).toContain('Aucun contrat pour l’instant');
+  });
+
+  it('uploads a dropped file, shows it is sending, then opens its audit', () => {
+    backend.expectOne('/api/contracts').flush([]);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const file = new File(['%PDF-'], 'bail.pdf', { type: 'application/pdf' });
+
+    const over = drop(file);
+    fixture.componentInstance.onDragOver(over);
+    expect(over.preventDefault).toHaveBeenCalled();
+    fixture.detectChanges();
+    expect(el.querySelector('.dropzone')?.classList).toContain('over');
+
+    fixture.componentInstance.onDrop(drop(file));
+    fixture.detectChanges();
+    expect(el.querySelector('.dropzone')?.classList).not.toContain('over');
+    expect(el.querySelector('.dropzone')?.textContent).toContain('Envoi de bail.pdf');
+
+    // a second drop while sending is ignored: one request only
+    fixture.componentInstance.onDrop(drop(file));
+    const req = backend.expectOne('/api/contracts');
+    expect(req.request.method).toBe('POST');
+    expect((req.request.body as FormData).get('file')).toBe(file);
+    req.flush(contract('n1', 'UPLOADED'));
+
+    expect(navigate).toHaveBeenCalledWith(['/contracts', 'n1']);
+  });
+
+  it('shows the server refusal and lets the user drop again', () => {
+    backend.expectOne('/api/contracts').flush([]);
+
+    fixture.componentInstance.onDrop(drop(new File(['x'], 'notes.txt')));
+    backend
+      .expectOne('/api/contracts')
+      .flush({ status: 415, detail: 'Only PDF and DOCX files are accepted' }, { status: 415, statusText: 'Unsupported Media Type' });
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Only PDF and DOCX files are accepted');
+    expect(fixture.componentInstance.uploading()).toBeNull();
+  });
+});

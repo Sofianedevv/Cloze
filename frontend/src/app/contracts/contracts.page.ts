@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ContractResponse, errorMessage } from '../api';
 import { AuthService } from '../auth/auth.service';
 import { STATUS_LABEL, formatDate } from '../format';
+import { Icon } from '../icon';
 import { ContractApi } from './contract-api.service';
 
 interface ContractRow {
@@ -12,53 +13,76 @@ interface ContractRow {
   fileName: string;
   status: ContractResponse['status'];
   statusLabel: string;
+  failureReason: string | null;
   date: string;
 }
 
 @Component({
   selector: 'app-contracts',
-  imports: [RouterLink],
+  imports: [RouterLink, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="topbar">
       <span class="wordmark">Cloze</span>
       <span class="spacer"></span>
-      <span class="muted">{{ auth.email() }}</span>
-      <button class="btn ghost" type="button" (click)="logout()">Se déconnecter</button>
+      <span class="account muted">{{ auth.email() }}</span>
+      <button class="btn ghost" type="button" (click)="logout()"><app-icon name="logout" />Se déconnecter</button>
     </header>
 
     <main class="page">
       <div class="page-head">
         <h1>Contrats</h1>
-        <label class="btn primary" [class.disabled]="uploading()">
-          <input type="file" accept=".pdf,.docx" hidden [disabled]="uploading()" (change)="upload($event)" />
-          {{ uploading() ? 'Envoi…' : 'Importer un contrat' }}
-        </label>
+        @if (loaded() && rows().length) {
+          <span class="mono muted">{{ rows().length }} {{ rows().length > 1 ? 'documents' : 'document' }}</span>
+        }
       </div>
-      <p class="muted">PDF ou DOCX, 20 Mo au plus. L'indexation démarre dès l'envoi</p>
+
+      <label class="dropzone" [class.over]="dragging()" [class.busy]="!!uploading()"
+             (dragover)="onDragOver($event)" (dragleave)="dragging.set(false)" (drop)="onDrop($event)">
+        <input class="sr-only" type="file" accept=".pdf,.docx" [disabled]="!!uploading()" (change)="pick($event)" />
+        <app-icon name="upload" />
+        @if (uploading(); as name) {
+          <span class="dropzone-title">Envoi de {{ name }}</span>
+          <span class="progress" aria-hidden="true"></span>
+          <span class="muted" role="status">L’audit s’ouvre dès réception, l’indexation y est suivie en direct</span>
+        } @else {
+          <span class="dropzone-title">Déposez un contrat ou <u>choisissez un fichier</u></span>
+          <span class="muted">PDF ou DOCX, 20 Mo au plus. L’indexation démarre dès l’envoi</span>
+        }
+      </label>
 
       @if (error(); as message) {
-        <p class="error" role="alert">{{ message }}</p>
+        <p class="callout error" role="alert"><app-icon name="alert" />{{ message }}</p>
       }
 
-      @if (loaded() && rows().length === 0) {
-        <div class="empty">
-          <p>Aucun contrat pour l'instant</p>
+      @if (!loaded() && !error()) {
+        <div class="table" aria-hidden="true">
+          @for (i of [1, 2, 3, 4]; track i) {
+            <div class="contract-row skeleton-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton short"></span><span class="skeleton short"></span></div>
+          }
+        </div>
+      } @else if (loaded() && rows().length === 0) {
+        <div class="empty-state">
+          <app-icon name="file" />
+          <p class="empty-title">Aucun contrat pour l’instant</p>
           <p class="muted">Importez un PDF pour obtenir sa fiche, ses clauses à risque et poser vos questions</p>
         </div>
-      } @else {
-        <ul class="contract-list">
-          @for (row of rows(); track row.id) {
-            <li>
-              <a class="contract-row" [routerLink]="['/contracts', row.id]">
-                <span class="title">{{ row.title }}</span>
-                <span class="mono muted">{{ row.fileName }}</span>
-                <span class="status" [attr.data-status]="row.status">{{ row.statusLabel }}</span>
-                <span class="mono muted">{{ row.date }}</span>
-              </a>
-            </li>
-          }
-        </ul>
+      } @else if (rows().length) {
+        <div class="table">
+          <div class="contract-row head" aria-hidden="true"><span>Contrat</span><span>Fichier</span><span>Statut</span><span>Importé le</span></div>
+          <ul class="contract-list">
+            @for (row of rows(); track row.id) {
+              <li>
+                <a class="contract-row" [routerLink]="['/contracts', row.id]">
+                  <span class="title">{{ row.title }}</span>
+                  <span class="mono muted">{{ row.fileName }}</span>
+                  <span class="status" [attr.data-status]="row.status" [attr.title]="row.failureReason">{{ row.statusLabel }}</span>
+                  <span class="mono muted">{{ row.date }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        </div>
       }
     </main>
   `,
@@ -71,7 +95,9 @@ export class ContractsPage {
 
   readonly rows = signal<ContractRow[]>([]);
   readonly loaded = signal(false);
-  readonly uploading = signal(false);
+  /** Name of the file being sent, null when idle. */
+  readonly uploading = signal<string | null>(null);
+  readonly dragging = signal(false);
   readonly error = signal<string | null>(null);
 
   constructor() {
@@ -87,13 +113,29 @@ export class ContractsPage {
       });
   }
 
-  /** The audit screen follows the indexing status of the new contract. */
-  upload(event: Event): void {
+  pick(event: Event): void {
     const inputEl = event.target as HTMLInputElement;
     const file = inputEl.files?.[0];
     inputEl.value = '';
-    if (!file) return;
-    this.uploading.set(true);
+    if (file) this.upload(file);
+  }
+
+  onDragOver(event: DragEvent): void {
+    if (this.uploading()) return;
+    event.preventDefault(); // without it the browser opens the dropped file
+    this.dragging.set(true);
+  }
+
+  onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.dragging.set(false);
+    const file = event.dataTransfer?.files[0];
+    if (file && !this.uploading()) this.upload(file);
+  }
+
+  /** The audit screen follows the indexing status of the new contract. */
+  private upload(file: File): void {
+    this.uploading.set(file.name);
     this.error.set(null);
     this.api
       .upload(file)
@@ -101,7 +143,7 @@ export class ContractsPage {
       .subscribe({
         next: (contract) => this.router.navigate(['/contracts', contract.id]),
         error: (e: unknown) => {
-          this.uploading.set(false);
+          this.uploading.set(null);
           this.error.set(errorMessage(e));
         },
       });
@@ -120,6 +162,7 @@ function toRow(c: ContractResponse): ContractRow {
     fileName: c.fileName,
     status: c.status,
     statusLabel: STATUS_LABEL[c.status],
+    failureReason: c.failureReason,
     date: formatDate(c.createdAt),
   };
 }

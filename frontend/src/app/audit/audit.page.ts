@@ -5,6 +5,7 @@ import { exhaustMap, retry, switchMap, takeWhile, throwError, timer } from 'rxjs
 import { ApiError, ContractResponse, errorMessage } from '../api';
 import { ContractApi } from '../contracts/contract-api.service';
 import { STATUS_LABEL, isPending } from '../format';
+import { Icon } from '../icon';
 import { AnalysisPanel } from './analysis-panel';
 import { AskPanel } from './ask-panel';
 import { DocTarget } from './doc-target';
@@ -12,12 +13,15 @@ import { PdfPane } from './pdf-pane';
 
 const POLL_MS = 2000;
 
+type Tab = 'summary' | 'risks' | 'ask';
+
 @Component({
   selector: 'app-audit',
-  imports: [RouterLink, AnalysisPanel, AskPanel, PdfPane],
+  imports: [RouterLink, AnalysisPanel, AskPanel, PdfPane, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="topbar">
+      <a class="btn ghost icon-only" routerLink="/" aria-label="Retour aux contrats"><app-icon name="back" /></a>
       <a class="wordmark" routerLink="/">Cloze</a>
       <span class="crumb muted">/</span>
       <span class="crumb title">{{ contract()?.title }}</span>
@@ -27,44 +31,60 @@ const POLL_MS = 2000;
     </header>
 
     @if (error(); as message) {
-      <p class="error page" role="alert">{{ message }}</p>
+      <p class="callout error page" role="alert"><app-icon name="alert" />{{ message }}</p>
     }
 
     @if (contract(); as c) {
       <div class="audit">
+        <section class="side" aria-label="Audit">
+          <div class="side-head">
+            @switch (c.status) {
+              @case ('FAILED') {
+                <p class="callout error" role="alert"><app-icon name="alert" />{{ c.failureReason ?? 'L’indexation a échoué' }}</p>
+              }
+              @case ('READY') {}
+              @default {
+                <div class="callout notice" role="status">
+                  <p>Indexation en cours : l’analyse et les questions seront disponibles ensuite</p>
+                  <span class="progress" aria-hidden="true"></span>
+                </div>
+              }
+            }
+            <div class="tabs" role="tablist">
+              @for (t of tabs; track t.id) {
+                <button type="button" role="tab" [attr.aria-selected]="tab() === t.id" (click)="tab.set(t.id)">{{ t.label }}</button>
+              }
+            </div>
+          </div>
+          <div class="side-body">
+            <!-- hidden, not removed: switching tab must not abort a running analysis or answer -->
+            <app-analysis-panel [hidden]="tab() === 'ask'" [view]="tab() === 'risks' ? 'risks' : 'summary'" [contractId]="c.id"
+                                [ready]="ready()" [current]="target()" (cite)="target.set($event)" />
+            <app-ask-panel [hidden]="tab() !== 'ask'" [contractId]="c.id" [ready]="ready()" (cite)="target.set($event)" />
+          </div>
+        </section>
+
         <section class="doc-pane" aria-label="Document">
           @if (!isPdf()) {
-            <div class="empty">
-              <p>Aperçu réservé aux PDF</p>
+            <div class="empty-state">
+              <app-icon name="file" />
+              <p class="empty-title">Aperçu réservé aux PDF</p>
               <p class="muted">Les citations de ce document Word renvoient à sa section, sans numéro de page</p>
             </div>
           } @else if (pdf(); as blob) {
             <app-pdf-pane [src]="blob" [target]="target()" />
           } @else if (fileError(); as message) {
-            <p class="error" role="alert">{{ message }}</p>
+            <p class="callout error" role="alert"><app-icon name="alert" />{{ message }}</p>
           } @else {
-            <p class="muted empty">Chargement du document</p>
+            <div class="doc-skeleton" role="status">
+              <span class="sr-only">Chargement du document</span>
+              <div class="sheet" aria-hidden="true">
+                @for (i of [1, 2, 3, 4, 5, 6, 7]; track i) {
+                  <span class="skeleton"></span>
+                }
+              </div>
+            </div>
           }
-        </section>
-
-        <section class="side">
-          @switch (c.status) {
-            @case ('FAILED') {
-              <p class="error" role="alert">{{ c.failureReason ?? 'L’indexation a échoué' }}</p>
-            }
-            @case ('READY') {}
-            @default {
-              <p class="notice live" role="status">Indexation en cours : l’analyse et les questions seront disponibles ensuite</p>
-            }
-          }
-
-          <div class="tabs" role="tablist">
-            <button type="button" role="tab" [attr.aria-selected]="tab() === 'analysis'" (click)="tab.set('analysis')">Analyse</button>
-            <button type="button" role="tab" [attr.aria-selected]="tab() === 'ask'" (click)="tab.set('ask')">Questions</button>
-          </div>
-          <!-- hidden, not removed: switching tab must not abort a running analysis or answer -->
-          <app-analysis-panel [hidden]="tab() !== 'analysis'" [contractId]="c.id" [ready]="ready()" (cite)="target.set($event)" />
-          <app-ask-panel [hidden]="tab() !== 'ask'" [contractId]="c.id" [ready]="ready()" (cite)="target.set($event)" />
         </section>
       </div>
     }
@@ -81,7 +101,12 @@ export class AuditPage {
   readonly error = signal<string | null>(null);
   readonly pdf = signal<Blob | null>(null);
   readonly fileError = signal<string | null>(null);
-  readonly tab = signal<'analysis' | 'ask'>('analysis');
+  readonly tab = signal<Tab>('summary');
+  protected readonly tabs: readonly { id: Tab; label: string }[] = [
+    { id: 'summary', label: 'Fiche synthétique' },
+    { id: 'risks', label: 'Clauses à risque' },
+    { id: 'ask', label: 'Assistant Q&A' },
+  ];
   readonly target = signal<DocTarget | null>(null);
 
   readonly ready = computed(() => this.contract()?.status === 'READY');

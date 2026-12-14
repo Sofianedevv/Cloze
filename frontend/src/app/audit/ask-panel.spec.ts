@@ -53,15 +53,23 @@ describe('AskPanel', () => {
     stream(req, body);
     body += 'event:token\ndata:{"text":"[1]."}\n\n';
     stream(req, body);
-    expect(el.querySelector('.answer')?.textContent).toBe('Trois mois [1].');
+    expect(el.querySelector('.answer')?.textContent).toBe('Trois mois 1.');
 
     req.flush(body + 'event:done\ndata:{"status":"ANSWERED","runId":"r1","promptTokens":1200,"completionTokens":34,"latencyMs":3200,"estimatedCost":0.00054}\n\n');
     fixture.detectChanges();
-    expect(el.textContent).toMatch(/1\s234 tokens · 3,2 s/);
+    const finops = Array.from(el.querySelectorAll('.finops div'))
+      .map((d) => `${d.querySelector('dt')!.textContent} ${d.querySelector('dd')!.textContent!.replace(/\s+/g, ' ')}`)
+      .join(' · ');
+    expect(finops).toContain('Prompt 1 200');
+    expect(finops).toContain('Complétion 34');
+    expect(finops).toContain('Latence 3,2 s');
     expect(fixture.componentInstance.streaming()).toBe(false);
 
     (el.querySelector('.answer .ref') as HTMLButtonElement).click();
     expect(cited).toEqual([{ page: 4, quote: 'Chaque partie peut résilier le contrat avec un préavis de' }]);
+    fixture.detectChanges();
+    expect(el.querySelector('.answer .ref')?.classList).toContain('active');
+    expect(el.querySelector('.source')?.classList).toContain('active');
   });
 
   it('shows the refusal instead of the answer when the document lacks the information', () => {

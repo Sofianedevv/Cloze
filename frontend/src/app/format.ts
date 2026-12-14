@@ -25,9 +25,12 @@ const seconds = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maxim
 const usd = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumSignificantDigits: 3 });
 const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
-/** "4 812 tokens · 12,4 s · 0,00712 $US" */
-export function runMeta(tokens: number, latencyMs: number, costUsd: number): string {
-  return `${integer.format(tokens)} tokens · ${seconds.format(latencyMs / 1000)} s · ${usd.format(costUsd)}`;
+export function formatInteger(value: number): string {
+  return integer.format(value);
+}
+
+export function formatUsd(value: number): string {
+  return usd.format(value);
 }
 
 export function formatSeconds(latencyMs: number): string {

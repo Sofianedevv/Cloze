@@ -44,4 +44,24 @@ describe('LoginPage', () => {
 
     expect(navigate).toHaveBeenCalledWith('/');
   });
+
+  it('shows a failed login next to the fields and lets the user retry', () => {
+    const fixture = TestBed.createComponent(LoginPage);
+    fixture.componentInstance.email.set('a@b.test');
+    fixture.componentInstance.password.set('wrong');
+    fixture.componentInstance.submit();
+    expect(fixture.componentInstance.busy()).toBe(true);
+
+    backend
+      .expectOne('/api/auth/login')
+      .flush({ status: 401, detail: 'Invalid email or password' }, { status: 401, statusText: 'Unauthorized' });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('#login-error[role=alert]')?.textContent).toContain('Invalid email or password');
+    expect(el.querySelector('input[name=password]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('input[name=password]')?.getAttribute('aria-describedby')).toBe('login-error');
+    expect(fixture.componentInstance.busy()).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

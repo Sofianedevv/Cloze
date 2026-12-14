@@ -67,17 +67,33 @@ describe('AnalysisPanel', () => {
 
   const riskCodes = () => Array.from(el.querySelectorAll('.risk header .mono')).map((n) => n.textContent?.trim());
 
-  it('shows the summary, the run cost and latency, and the risks most severe first', () => {
+  function showRisks(): void {
+    fixture.componentRef.setInput('view', 'risks');
+    fixture.detectChanges();
+  }
+
+  it('shows the summary, the run tokens, latency and cost, and the risks most severe first', () => {
     runAnalysis();
 
     expect(el.textContent).toContain('Acme SAS (fournisseur)');
     expect(el.textContent).toContain('Non mentionné dans le document');
-    expect(el.textContent).toMatch(/4\s812 tokens · 12,4 s · 0,0029\s\$US/);
+    const finops = Array.from(el.querySelectorAll('.finops div'))
+      .map((d) => `${d.querySelector('dt')!.textContent} ${d.querySelector('dd')!.textContent!.replace(/\s+/g, ' ')}`)
+      .join(' · ');
+    expect(finops).toContain('Prompt 4 000');
+    expect(finops).toContain('Complétion 812');
+    expect(finops).toContain('Latence 12,4 s');
+    expect(finops).toContain('Coût estimé 0,0029 $US');
+    expect(el.querySelector('.risk')).toBeNull();
+
+    showRisks();
     expect(riskCodes()).toEqual(['UNLIMITED_LIABILITY', 'AUTO_RENEWAL', 'LATE_FEES']);
+    expect(el.textContent).not.toContain('Acme SAS (fournisseur)');
   });
 
   it('filters risks by severity', () => {
     runAnalysis();
+    showRisks();
     const chip = (label: string) =>
       Array.from(el.querySelectorAll<HTMLButtonElement>('.chip')).find((b) => b.textContent?.includes(label))!;
 
@@ -95,12 +111,19 @@ describe('AnalysisPanel', () => {
     const cited: DocTarget[] = [];
     fixture.componentInstance.cite.subscribe((t) => cited.push(t));
     runAnalysis();
+    showRisks();
 
     const badges = Array.from(el.querySelectorAll('.risk .badge')).map((b) => b.textContent?.trim());
     expect(badges).toEqual(['Vérifiée', 'Vérifiée', 'Non vérifiée']);
 
     (el.querySelector('.risk .cite') as HTMLButtonElement).click();
     expect(cited).toEqual([{ page: 7, quote: 'Clause UNLIMITED_LIABILITY' }]);
+
+    // the viewer now shows that passage: its citation is marked, the others are not
+    fixture.componentRef.setInput('current', cited[0]);
+    fixture.detectChanges();
+    const active = Array.from(el.querySelectorAll('.risk .cite')).map((b) => b.classList.contains('active'));
+    expect(active).toEqual([true, false, false]);
   });
 
   it('shows the error of a failed analysis', () => {

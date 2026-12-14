@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FindState, NgxExtendedPdfViewerModule, NgxExtendedPdfViewerService } from 'ngx-extended-pdf-viewer';
+import { Icon } from '../icon';
 import { DocTarget } from './doc-target';
 
 /** Words tried when the full quote is not found: the model's quote may differ in punctuation or line breaks. */
@@ -7,10 +8,12 @@ const FALLBACK_WORDS = 6;
 
 @Component({
   selector: 'app-pdf-pane',
-  imports: [NgxExtendedPdfViewerModule],
+  imports: [NgxExtendedPdfViewerModule, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <p class="viewer-note" [class.warn]="found() === false" role="status">{{ note() }}</p>
+    <p class="viewer-note" [class.warn]="found() === false" [class.hit]="found() === true" role="status">
+      <app-icon [name]="found() === false ? 'alert' : 'search'" />{{ note() }}
+    </p>
     <div class="viewer">
       <ngx-extended-pdf-viewer
         [src]="src()"
@@ -20,6 +23,14 @@ const FALLBACK_WORDS = 6;
         [showPresentationModeButton]="false"
         [showEditorButtons]="false"
         [showSecondaryToolbarButton]="false"
+        [showSidebarButton]="false"
+        [showPrintButton]="false"
+        [showRotateCwButton]="false"
+        [showRotateCcwButton]="false"
+        [showHandToolButton]="false"
+        [showScrollingButtons]="false"
+        [showSpreadButton]="false"
+        [showPropertiesButton]="false"
         language="fr-FR"
         height="100%"
         (pdfLoaded)="loaded.set(true)"

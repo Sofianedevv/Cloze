@@ -2,9 +2,11 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ContractAnalysisResponse, ContractSummary, RiskSeverity, errorMessage } from '../api';
 import { ContractApi } from '../contracts/contract-api.service';
-import { SEVERITIES, SEVERITY_LABEL, runMeta } from '../format';
+import { SEVERITIES, SEVERITY_LABEL } from '../format';
+import { Icon } from '../icon';
 import { CitationButton } from './citation';
 import { DocTarget } from './doc-target';
+import { RunMeta } from './run-meta';
 
 const SECTIONS: readonly { key: keyof ContractSummary; label: string }[] = [
   { key: 'parties', label: 'Parties' },
@@ -17,73 +19,88 @@ const SECTIONS: readonly { key: keyof ContractSummary; label: string }[] = [
 
 @Component({
   selector: 'app-analysis-panel',
-  imports: [CitationButton],
+  imports: [CitationButton, Icon, RunMeta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="panel-actions">
       <button class="btn" [class.primary]="!analysis()" type="button" [disabled]="!ready() || running()" (click)="run()">
         {{ running() ? 'Analyse en cours…' : analysis() ? 'Relancer l’analyse' : 'Lancer l’analyse' }}
       </button>
-      @if (meta(); as text) {
-        <span class="mono muted">{{ text }}</span>
+      @if (analysis(); as a) {
+        <app-run-meta [promptTokens]="a.promptTokens" [completionTokens]="a.completionTokens" [latencyMs]="a.latencyMs"
+                      [costUsd]="a.estimatedCostUsd" [attempts]="a.attempts" />
       }
     </div>
     @if (running()) {
-      <p class="muted live">Lecture du contrat et vérification de chaque citation, jusqu’à une minute</p>
+      <div class="progress-note" role="status">
+        <span class="progress" aria-hidden="true"></span>
+        <p class="muted">Lecture du contrat et vérification de chaque citation, jusqu’à une minute</p>
+      </div>
     }
     @if (error(); as message) {
-      <p class="error" role="alert">{{ message }}</p>
+      <p class="callout error" role="alert"><app-icon name="alert" />{{ message }}</p>
     }
 
     @if (analysis()) {
-      <section>
-        <h2>Fiche</h2>
-        @for (section of sections(); track section.key) {
-          <div class="summary-section">
-            <h3>{{ section.label }}</h3>
-            @for (item of section.items; track $index) {
-              <div class="statement">
-                <p>{{ item.statement }}</p>
-                <app-citation [citation]="item.citation" (select)="cite.emit($event)" />
-              </div>
-            } @empty {
-              <p class="muted">Non mentionné dans le document</p>
-            }
-          </div>
-        }
-      </section>
-
-      <section>
-        <div class="section-head">
-          <h2>Clauses à risque</h2>
-          <div class="filters" role="group" aria-label="Filtrer par sévérité">
-            <button type="button" class="chip" [class.active]="severity() === null" (click)="severity.set(null)">
-              Toutes <span class="mono">{{ riskCount() }}</span>
+      @if (view() === 'summary') {
+        <div class="fact-grid">
+          @for (section of sections(); track section.key) {
+            <section class="fact">
+              <h3>{{ section.label }}</h3>
+              @for (item of section.items; track $index) {
+                <div class="statement">
+                  <p>{{ item.statement }}</p>
+                  <app-citation [citation]="item.citation" [current]="current()" (select)="cite.emit($event)" />
+                </div>
+              } @empty {
+                <p class="muted">Non mentionné dans le document</p>
+              }
+            </section>
+          }
+        </div>
+      } @else {
+        <div class="filters" role="group" aria-label="Filtrer par sévérité">
+          <button type="button" class="chip" [class.active]="severity() === null" (click)="severity.set(null)">
+            Toutes <span class="mono">{{ riskCount() }}</span>
+          </button>
+          @for (s of severityFilters(); track s.severity) {
+            <button type="button" class="chip" [class.active]="severity() === s.severity" [disabled]="s.count === 0"
+                    (click)="severity.set(s.severity)">
+              <span class="dot" [attr.data-severity]="s.severity"></span>{{ s.label }} <span class="mono">{{ s.count }}</span>
             </button>
-            @for (s of severityFilters(); track s.severity) {
-              <button type="button" class="chip" [class.active]="severity() === s.severity" [disabled]="s.count === 0"
-                      (click)="severity.set(s.severity)">
-                <span class="dot" [attr.data-severity]="s.severity"></span>{{ s.label }} <span class="mono">{{ s.count }}</span>
-              </button>
-            }
-          </div>
+          }
         </div>
         @for (risk of risks(); track $index) {
           <article class="risk">
             <header>
-              <span class="dot" [attr.data-severity]="risk.severity"></span>
-              <span class="severity">{{ risk.severityLabel }}</span>
+              <span class="sev" [attr.data-severity]="risk.severity">{{ risk.severityLabel }}</span>
               <span class="mono muted">{{ risk.ruleCode }}</span>
             </header>
             <p>{{ risk.explanation }}</p>
-            <app-citation [citation]="risk.citation" (select)="cite.emit($event)" />
+            <app-citation [citation]="risk.citation" [current]="current()" (select)="cite.emit($event)" />
           </article>
         } @empty {
-          <p class="muted">{{ riskCount() === 0 ? 'Aucune règle de risque déclenchée' : 'Aucune clause de cette sévérité' }}</p>
+          <p class="empty-inline muted">{{ riskCount() === 0 ? 'Aucune règle de risque déclenchée' : 'Aucune clause de cette sévérité' }}</p>
         }
-      </section>
-    } @else if (!running()) {
-      <p class="muted">L’analyse produit la fiche du contrat et ses clauses à risque, chaque point cité. Chaque lancement est facturé</p>
+      }
+    } @else if (running()) {
+      <div class="skeleton-grid" aria-hidden="true">
+        @for (i of [1, 2, 3, 4]; track i) {
+          <div><span class="skeleton short"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+        }
+      </div>
+    } @else {
+      <div class="empty-state">
+        <app-icon name="file" />
+        @if (view() === 'summary') {
+          <p class="empty-title">Fiche synthétique</p>
+          <p class="muted">Parties, montants, délais, pénalités, résiliation et propriété intellectuelle, chaque point relié à sa ligne dans le contrat</p>
+        } @else {
+          <p class="empty-title">Clauses à risque</p>
+          <p class="muted">Les règles de risque déclenchées, de la plus critique à la plus faible, chacune avec l’extrait qui la justifie</p>
+        }
+        <p class="muted">Chaque lancement de l’analyse est facturé</p>
+      </div>
     }
   `,
 })
@@ -93,6 +110,9 @@ export class AnalysisPanel {
 
   readonly contractId = input.required<string>();
   readonly ready = input.required<boolean>();
+  /** Both tabs share one analysis: one run, one cost. */
+  readonly view = input<'summary' | 'risks'>('summary');
+  readonly current = input<DocTarget | null>(null);
   readonly cite = output<DocTarget>();
 
   readonly analysis = signal<ContractAnalysisResponse | null>(null);
@@ -121,13 +141,6 @@ export class AnalysisPanel {
       .map((r) => ({ ...r, severityLabel: SEVERITY_LABEL[r.severity] }))
       .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
   });
-  readonly meta = computed(() => {
-    const a = this.analysis();
-    if (!a) return null;
-    const attempts = a.attempts > 1 ? ` · ${a.attempts} tentatives` : '';
-    return runMeta(a.promptTokens + a.completionTokens, a.latencyMs, a.estimatedCostUsd) + attempts;
-  });
-
   run(): void {
     this.running.set(true);
     this.error.set(null);

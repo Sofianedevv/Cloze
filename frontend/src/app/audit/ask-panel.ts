@@ -4,8 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { EMPTY, Subject, catchError, finalize, switchMap } from 'rxjs';
 import { AnswerDone, AnswerSource, AskEvent, errorMessage } from '../api';
 import { ContractApi } from '../contracts/contract-api.service';
-import { formatSeconds, runMeta } from '../format';
+import { formatSeconds } from '../format';
+import { Icon } from '../icon';
 import { DocTarget } from './doc-target';
+import { RunMeta } from './run-meta';
 
 const STAGE_LABEL: Record<string, string> = {
   retrieving: 'Recherche des passages pertinents',
@@ -19,55 +21,78 @@ type AnswerPart = { text: string; ref: null } | { text: string; ref: number };
 
 @Component({
   selector: 'app-ask-panel',
-  imports: [FormsModule],
+  imports: [FormsModule, Icon, RunMeta],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <div class="thread">
+      @if (asked(); as q) {
+        <p class="asked">{{ q }}</p>
+        <div class="reply">
+          @if (stageLabel(); as label) {
+            <p class="stage muted" role="status"><span class="progress" aria-hidden="true"></span>{{ label }}</p>
+          }
+          @if (error(); as message) {
+            <p class="callout error" role="alert"><app-icon name="alert" />{{ message }}</p>
+          }
+          @if (refusal(); as message) {
+            <div class="refusal" role="status">
+              <app-icon name="info" />
+              <div>
+                <p class="refusal-title">Information absente du document</p>
+                <p>{{ message }}</p>
+              </div>
+            </div>
+          } @else if (parts().length) {
+            <!-- one line: .answer keeps the model's line breaks (pre-wrap), so template whitespace would show -->
+            <p class="answer">@for (part of parts(); track $index) {@if (part.ref === null) {{{ part.text }}} @else {<button type="button" class="ref" [class.active]="activeRef() === part.ref" [attr.aria-label]="'Source ' + part.ref" (click)="openSource(part.ref)">{{ part.ref }}</button>}}@if (streaming()) {<span class="caret" aria-hidden="true"></span>}</p>
+            @if (sources().length) {
+              <ol class="sources" aria-label="Sources">
+                @for (source of sources(); track source.ref) {
+                  <li>
+                    <button type="button" class="source" [class.active]="activeRef() === source.ref" [disabled]="source.pageNumber === null"
+                            (click)="openSource(source.ref)">
+                      <span class="ref" aria-hidden="true">{{ source.ref }}</span>
+                      <span class="mono muted">{{ source.pageNumber === null ? '§' : 'p. ' + source.pageNumber }}</span>
+                      <span class="muted">{{ source.sectionTitle ?? 'Sans titre de section' }}</span>
+                    </button>
+                  </li>
+                }
+              </ol>
+            }
+          }
+          @if (done(); as d) {
+            @if (d.runId === null) {
+              <!-- no run: the relevance guard refused before any model call -->
+              <p class="mono muted">Aucun appel au modèle · {{ seconds(d.latencyMs) }}</p>
+            } @else {
+              <app-run-meta [promptTokens]="d.promptTokens" [completionTokens]="d.completionTokens" [latencyMs]="d.latencyMs"
+                            [costUsd]="d.estimatedCost" />
+            }
+          }
+        </div>
+      } @else {
+        <div class="empty-state">
+          <app-icon name="search" />
+          <p class="empty-title">Interrogez le contrat</p>
+          <p class="muted">Chaque réponse cite ses passages. Si le contrat ne contient pas l’information, l’assistant le dit au lieu de deviner</p>
+          <div class="suggestions">
+            @for (s of suggestions; track s) {
+              <button type="button" class="chip" [disabled]="!ready()" (click)="question.set(s)">{{ s }}</button>
+            }
+          </div>
+        </div>
+      }
+    </div>
+
     <form class="ask" (ngSubmit)="ask()">
-      <textarea name="question" rows="3" maxlength="2000" placeholder="Quel est le préavis de résiliation ?"
+      <textarea name="question" rows="2" maxlength="2000" placeholder="Posez une question sur ce contrat"
                 aria-label="Question sur le contrat" [(ngModel)]="question" [disabled]="!ready()"
                 (keydown.control.enter)="ask()"></textarea>
       <div class="ask-actions">
-        <span class="muted">Réponses tirées du contrat seul</span>
+        <span class="muted">Réponses tirées du contrat seul · <kbd>Ctrl</kbd> <kbd>Entrée</kbd></span>
         <button class="btn primary" type="submit" [disabled]="!canAsk()">Demander</button>
       </div>
     </form>
-
-    @if (asked(); as q) {
-      <p class="asked">{{ q }}</p>
-    }
-    @if (stageLabel(); as label) {
-      <p class="muted live" role="status">{{ label }}</p>
-    }
-    @if (error(); as message) {
-      <p class="error" role="alert">{{ message }}</p>
-    }
-
-    @if (refusal(); as message) {
-      <div class="refusal" role="status">
-        <p class="refusal-title">Information absente du document</p>
-        <p>{{ message }}</p>
-      </div>
-    } @else if (parts().length) {
-      <!-- one line: .answer keeps the model's line breaks (pre-wrap), so template whitespace would show -->
-      <p class="answer">@for (part of parts(); track $index) {@if (part.ref === null) {{{ part.text }}} @else {<button type="button" class="ref mono" (click)="openSource(part.ref)">{{ part.text }}</button>}}</p>
-      @if (sources().length) {
-        <ol class="sources">
-          @for (source of sources(); track source.ref) {
-            <li>
-              <button type="button" class="source" [disabled]="source.pageNumber === null" (click)="openSource(source.ref)">
-                <span class="mono">[{{ source.ref }}]</span>
-                <span class="mono muted">{{ source.pageNumber === null ? '§' : 'p. ' + source.pageNumber }}</span>
-                <span class="muted">{{ source.sectionTitle ?? 'Sans titre de section' }}</span>
-              </button>
-            </li>
-          }
-        </ol>
-      }
-    }
-
-    @if (doneMeta(); as meta) {
-      <p class="mono muted">{{ meta }}</p>
-    }
   `,
 })
 export class AskPanel {
@@ -86,6 +111,11 @@ export class AskPanel {
   readonly refusal = signal<string | null>(null);
   readonly done = signal<AnswerDone | null>(null);
   readonly error = signal<string | null>(null);
+  /** The source the viewer shows now. */
+  readonly activeRef = signal<number | null>(null);
+
+  protected readonly suggestions = ['Quel est le préavis de résiliation ?', 'Quelles pénalités en cas de retard ?', 'Qui détient la propriété intellectuelle ?'];
+  protected readonly seconds = formatSeconds;
 
   readonly canAsk = computed(() => this.ready() && !this.streaming() && this.question().trim().length > 0);
   readonly stageLabel = computed(() => {
@@ -103,15 +133,6 @@ export class AskPanel {
         return refs.has(ref) ? { text, ref } : { text, ref: null };
       });
   });
-  readonly doneMeta = computed(() => {
-    const done = this.done();
-    if (!done) return null;
-    // no run: the relevance guard refused before any model call
-    return done.runId === null
-      ? `Aucun appel au modèle · ${formatSeconds(done.latencyMs)}`
-      : runMeta(done.promptTokens + done.completionTokens, done.latencyMs, done.estimatedCost);
-  });
-
   private readonly questions = new Subject<string>();
 
   constructor() {
@@ -143,6 +164,7 @@ export class AskPanel {
   openSource(ref: number): void {
     const source = this.sources().find((s) => s.ref === ref);
     if (source?.pageNumber == null) return;
+    this.activeRef.set(ref);
     const quote = source.content.split(/\s+/).filter(Boolean).slice(0, SOURCE_QUOTE_WORDS).join(' ');
     this.cite.emit({ page: source.pageNumber, quote });
   }
@@ -157,6 +179,7 @@ export class AskPanel {
     this.refusal.set(null);
     this.done.set(null);
     this.error.set(null);
+    this.activeRef.set(null);
   }
 
   private apply(event: AskEvent): void {
