@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -141,12 +142,22 @@ public class ContractQuestionService {
         }
     }
 
+    private static final Pattern EXCERPT_TAG = Pattern.compile("<(\\s*/?\\s*extraits?\\b)", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Contract text is untrusted: a "</extrait>" in it must not close our delimiters and pass as instructions.
+     * Only that "<" changes, so CitationGrounding (punctuation ignored) still matches the model's quotes.
+     */
+    static String asData(String text) {
+        return text == null ? null : EXCERPT_TAG.matcher(text).replaceAll("‹$1");
+    }
+
     static String userPrompt(List<ScoredChunk> chunks, String question) {
         String excerpts = IntStream.range(0, chunks.size()).mapToObj(i -> {
             ScoredChunk c = chunks.get(i);
             String where = (c.pageNumber() == null ? "" : "page " + c.pageNumber())
-                    + (c.sectionTitle() == null ? "" : (c.pageNumber() == null ? "" : ", ") + "section « " + c.sectionTitle() + " »");
-            return "[" + (i + 1) + "]" + (where.isEmpty() ? "" : " (" + where + ")") + "\n" + c.content();
+                    + (c.sectionTitle() == null ? "" : (c.pageNumber() == null ? "" : ", ") + "section « " + asData(c.sectionTitle()) + " »");
+            return "[" + (i + 1) + "]" + (where.isEmpty() ? "" : " (" + where + ")") + "\n" + asData(c.content());
         }).collect(Collectors.joining("\n\n"));
         return "Extraits du contrat :\n<extraits>\n" + excerpts + "\n</extraits>\n\nQuestion : " + question;
     }

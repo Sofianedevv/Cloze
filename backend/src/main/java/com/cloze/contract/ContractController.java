@@ -1,5 +1,6 @@
 package com.cloze.contract;
 
+import com.cloze.analysis.OrganizationQuota;
 import com.cloze.security.AuthenticatedUser;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -43,14 +44,16 @@ public class ContractController {
     private final ContractIngestionService ingestion;
     private final ContractFileStore files;
     private final TransactionTemplate tx;
+    private final OrganizationQuota quota;
 
     public ContractController(ContractRepository contracts, ContractChunkRepository chunks, ContractIngestionService ingestion,
-                              ContractFileStore files, TransactionTemplate tx) {
+                              ContractFileStore files, TransactionTemplate tx, OrganizationQuota quota) {
         this.contracts = contracts;
         this.chunks = chunks;
         this.ingestion = ingestion;
         this.files = files;
         this.tx = tx;
+        this.quota = quota;
     }
 
     /** Size limit: spring.servlet.multipart.max-file-size (413 before reaching here). Processing continues asynchronously. */
@@ -65,6 +68,8 @@ public class ContractController {
         byte[] bytes = file.getBytes();
         ContractFileType type = ContractFileType.detect(fileName, bytes).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Only PDF and DOCX files are accepted"));
+        // an upload is parsed, embedded (paid) and stored: it counts against the same hourly quota as questions and analyses
+        quota.acquire(user.organizationId());
         // committed before ingestion starts: the async task must see the contract row
         Contract contract = tx.execute(status -> {
             Contract saved = contracts.saveAndFlush(new Contract(user.organizationId(), user.id(),

@@ -91,6 +91,11 @@ class ContractIngestionTest {
         assertThat(file).hasStatusOk().hasContentType(MediaType.APPLICATION_PDF);
         assertThat(file.getResponse().getContentAsByteArray()).isEqualTo(pdf);
         assertThat(file.getResponse().getHeader("Content-Disposition")).startsWith("inline").contains("contrat-vente.pdf");
+        // an uploaded file opened straight from the API origin can run nothing, be framed by no one, and leaks no referrer
+        assertThat(file.getResponse().getHeader("Content-Security-Policy")).contains("default-src 'none'", "frame-ancestors 'none'", "sandbox");
+        assertThat(file.getResponse().getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(file.getResponse().getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+        assertThat(file.getResponse().getHeader("Permissions-Policy")).contains("camera=()");
 
         MvcTestResult chunks = chunks(alice, id, "");
         assertThat(chunks).hasStatusOk();
@@ -175,6 +180,17 @@ class ContractIngestionTest {
         assertProblem(upload(alice, "notes.txt", "hello".getBytes()), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
         assertProblem(upload(alice, "faux.pdf", ContractFiles.docx("Titre", "Corps")), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
         assertProblem(upload(alice, "vide.pdf", new byte[0]), HttpStatus.BAD_REQUEST);
+        assertThat(jdbc.queryForObject("select count(*) from contracts where organization_id = ?", Integer.class, aliceOrg)).isZero();
+    }
+
+    @Test
+    void uploadOverTheOrganizationHourlyQuotaIsTooManyRequestsWithoutCreatingContract() {
+        // far above any configured limit
+        jdbc.update("insert into organization_llm_usage (organization_id, window_start, requests) values (?, date_trunc('hour', now()), ?)",
+                aliceOrg, Integer.MAX_VALUE);
+
+        assertProblem(upload(alice, "contrat.pdf", ContractFiles.pdf(new ContractFiles.Page(null, List.of("Clause.")))),
+                HttpStatus.TOO_MANY_REQUESTS);
         assertThat(jdbc.queryForObject("select count(*) from contracts where organization_id = ?", Integer.class, aliceOrg)).isZero();
     }
 

@@ -8,7 +8,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
 
 /**
- * Rate limit of model-backed requests per organization, in fixed clock-hour windows.
+ * Rate limit of model-backed requests (uploads, questions, analyses) per organization, in fixed clock-hour windows.
  * One upsert checks and counts atomically, so concurrent requests cannot overshoot the limit.
  * shortcut: past windows are never deleted (one tiny row per organization and active hour); purge them if the table grows.
  */
@@ -34,7 +34,7 @@ public class OrganizationQuota {
                 Integer.class, organizationId, properties.orgRequestsPerHour()).isEmpty();
         if (!counted) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Your organization has reached its hourly limit of analysis requests. Try again next hour.");
+                    "Your organization has reached its hourly limit of uploads, questions and analyses. Try again next hour.");
         }
     }
 }

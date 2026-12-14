@@ -227,8 +227,8 @@ public class ContractAnalysisService {
                 .map(r -> "- " + r.code() + " : " + r.title() + ". " + r.description()).collect(Collectors.joining("\n"));
         String excerpts = contractChunks.stream().map(c -> "<extrait chunkId=\"" + c.getId() + "\""
                 + (c.getPageNumber() == null ? "" : " page=\"" + c.getPageNumber() + "\"")
-                + (c.getSectionTitle() == null ? "" : " section=\"" + c.getSectionTitle() + "\"")
-                + ">\n" + c.getContent() + "\n</extrait>").collect(Collectors.joining("\n"));
+                + (c.getSectionTitle() == null ? "" : " section=\"" + ContractQuestionService.asData(c.getSectionTitle()).replace('"', '\'') + "\"")
+                + ">\n" + ContractQuestionService.asData(c.getContent()) + "\n</extrait>").collect(Collectors.joining("\n"));
         return "Règles de risque de l'organisation :\n" + ruleList
                 + "\n\nExtraits du contrat :\n" + excerpts
                 + "\n\n" + converter.getFormat();
