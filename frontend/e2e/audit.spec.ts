@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { contractPdf, createOrganization, login } from './support';
+import { apiToken, contractPdf, createOrganization, login } from './support';
 
 // real OpenAI calls: indexing, a full analysis and two answers
 test.setTimeout(5 * 60_000);
@@ -73,5 +73,20 @@ test('login, upload, analysis, sourced answer and refusal', async ({ page, brows
     await expect(page.locator('.refusal')).toContainText('Information absente du document', { timeout: 60_000 });
     await expect(page.locator('.answer')).toHaveCount(0);
     await expect(page.getByRole('list', { name: 'Sources' })).toHaveCount(0);
+  });
+
+  await test.step('the contract is deleted from the list after confirmation', async () => {
+    const id = page.url().split('/').pop()!;
+    await page.getByRole('link', { name: 'Retour aux contrats' }).click();
+    await page.getByRole('button', { name: 'Supprimer contrat-e2e' }).click();
+    if (process.env['E2E_SCREENSHOTS']) {
+      await page.screenshot({ path: `${process.env['E2E_SCREENSHOTS']}/delete-confirm.png` });
+    }
+    await page.getByRole('group', { name: 'Supprimer contrat-e2e ?' }).getByRole('button', { name: 'Supprimer' }).click();
+
+    await expect(page.getByText('Aucun contrat pour l’instant')).toBeVisible();
+    const token = await apiToken(page.request, user);
+    const response = await page.request.get(`/api/contracts/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(response.status()).toBe(404);
   });
 });

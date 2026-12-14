@@ -78,6 +78,8 @@ kbd {
 .btn.ghost { border-color: transparent; background: transparent; color: var(--text-2); }
 .btn.ghost:hover { background: var(--raised); color: var(--text); }
 .btn.icon-only { width: 32px; padding: 0; }
+.btn.danger { background: var(--negative); border-color: var(--negative); color: #fff; }
+.btn.danger:hover { background: #991b1b; }
 .btn:disabled, .btn.disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 
 /* Live work: an indeterminate hairline, only while something really runs */
@@ -175,6 +177,14 @@ a.contract-row:hover { background: var(--bg); }
 .contract-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contract-row .title { font-weight: 500; }
 .contract-row > span:last-child { text-align: right; }
+/* the row link and its actions side by side: a button cannot sit inside a link */
+.contract-item { position: relative; display: flex; align-items: center; }
+.contract-item > .contract-row { flex: 1; min-width: 0; }
+.row-actions { display: flex; justify-content: flex-end; gap: 4px; width: 56px; padding-right: 12px; }
+/* over the end of the row, so the columns stay aligned with the header */
+.row-actions.confirm { position: absolute; inset: 0 0 0 auto; width: auto; min-width: 260px; align-items: center; padding-left: 24px; background: var(--surface); }
+.head-row { background: var(--bg); border-bottom: 1px solid var(--line); }
+.head-row > .contract-row.head { border-bottom: 0; }
 .skeleton-row .skeleton:last-child { margin-left: auto; }
 
 /* Audit workspace: the work on the left, the document on the right; each side scrolls on its own */

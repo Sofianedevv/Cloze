@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { ContractResponse, errorMessage } from '../api';
+import { ApiError, ContractResponse, errorMessage } from '../api';
 import { AuthService } from '../auth/auth.service';
 import { STATUS_LABEL, formatDate } from '../format';
 import { Icon } from '../icon';
@@ -69,16 +69,33 @@ interface ContractRow {
         </div>
       } @else if (rows().length) {
         <div class="table">
-          <div class="contract-row head" aria-hidden="true"><span>Contrat</span><span>Fichier</span><span>Statut</span><span>Importé le</span></div>
+          <div class="contract-item head-row" aria-hidden="true">
+            <div class="contract-row head"><span>Contrat</span><span>Fichier</span><span>Statut</span><span>Importé le</span></div>
+            <span class="row-actions"></span>
+          </div>
           <ul class="contract-list">
             @for (row of rows(); track row.id) {
-              <li>
+              <li class="contract-item">
                 <a class="contract-row" [routerLink]="['/contracts', row.id]">
                   <span class="title">{{ row.title }}</span>
                   <span class="mono muted">{{ row.fileName }}</span>
                   <span class="status" [attr.data-status]="row.status" [attr.title]="row.failureReason">{{ row.statusLabel }}</span>
                   <span class="mono muted">{{ row.date }}</span>
                 </a>
+                <div class="row-actions">
+                  <button class="btn ghost icon-only" type="button" [attr.aria-label]="'Supprimer ' + row.title"
+                          [attr.title]="'Supprimer'" [disabled]="deleting() !== null" (click)="confirming.set(row.id)">
+                    <app-icon name="trash" />
+                  </button>
+                </div>
+                @if (confirming() === row.id) {
+                  <div class="row-actions confirm" role="group" [attr.aria-label]="'Supprimer ' + row.title + ' ?'">
+                    <button class="btn danger" type="button" [disabled]="deleting() === row.id" (click)="remove(row)">
+                      {{ deleting() === row.id ? 'Suppression…' : 'Supprimer' }}
+                    </button>
+                    <button class="btn ghost" type="button" [disabled]="deleting() === row.id" (click)="confirming.set(null)">Annuler</button>
+                  </div>
+                }
               </li>
             }
           </ul>
@@ -99,6 +116,9 @@ export class ContractsPage {
   readonly uploading = signal<string | null>(null);
   readonly dragging = signal(false);
   readonly error = signal<string | null>(null);
+  /** Contract whose deletion awaits confirmation in its row. */
+  readonly confirming = signal<string | null>(null);
+  readonly deleting = signal<string | null>(null);
 
   constructor() {
     this.api
@@ -147,6 +167,32 @@ export class ContractsPage {
           this.error.set(errorMessage(e));
         },
       });
+  }
+
+  /** Irreversible: file, chunks and analyses are deleted with the contract. */
+  remove(row: ContractRow): void {
+    this.deleting.set(row.id);
+    this.error.set(null);
+    this.api
+      .delete(row.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.dropRow(row.id),
+        error: (e: unknown) => {
+          if (e instanceof ApiError && e.status === 404) {
+            this.dropRow(row.id); // already deleted, e.g. from another tab
+            return;
+          }
+          this.deleting.set(null);
+          this.error.set(errorMessage(e));
+        },
+      });
+  }
+
+  private dropRow(id: string): void {
+    this.rows.update((rows) => rows.filter((r) => r.id !== id));
+    this.deleting.set(null);
+    this.confirming.set(null);
   }
 
   logout(): void {

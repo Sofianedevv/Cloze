@@ -22,6 +22,11 @@ export class ContractApi {
     return this.http.post<ContractResponse>('/api/contracts', body);
   }
 
+  /** 204; the stored file, chunks and analyses go with it. */
+  delete(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/contracts/${id}`);
+  }
+
   file(id: string): Observable<Blob> {
     return this.http.get(`/api/contracts/${id}/file`, { responseType: 'blob' });
   }

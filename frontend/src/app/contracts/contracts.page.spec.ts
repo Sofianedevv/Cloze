@@ -93,4 +93,69 @@ describe('ContractsPage', () => {
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Only PDF and DOCX files are accepted');
     expect(fixture.componentInstance.uploading()).toBeNull();
   });
+
+  describe('deletion', () => {
+    beforeEach(() => {
+      backend.expectOne('/api/contracts').flush([contract('a', 'READY'), contract('b', 'FAILED')]);
+      fixture.detectChanges();
+    });
+
+    const titles = () => Array.from(el.querySelectorAll('a.contract-row .title')).map((t) => t.textContent?.trim());
+    const button = (label: string) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.contract-list button')).find(
+        (b) => b.getAttribute('aria-label') === label || b.textContent?.trim() === label,
+      )!;
+
+    function askToDelete(title: string): void {
+      button(`Supprimer ${title}`).click();
+      fixture.detectChanges();
+    }
+
+    it('deletes a contract only once confirmed, then removes its row', () => {
+      askToDelete('Contrat a');
+      backend.expectNone('/api/contracts/a');
+      expect(el.querySelector('[role=group]')?.getAttribute('aria-label')).toBe('Supprimer Contrat a ?');
+
+      button('Supprimer').click();
+      fixture.detectChanges();
+      const req = backend.expectOne('/api/contracts/a');
+      expect(req.request.method).toBe('DELETE');
+      expect(button('Suppression…').disabled).toBe(true);
+
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      fixture.detectChanges();
+      expect(titles()).toEqual(['Contrat b']);
+      expect(el.textContent).toContain('1 document');
+    });
+
+    it('cancels without any request', () => {
+      askToDelete('Contrat a');
+      button('Annuler').click();
+      fixture.detectChanges();
+
+      expect(el.querySelector('[role=group]')).toBeNull();
+      expect(titles()).toEqual(['Contrat a', 'Contrat b']);
+    });
+
+    it('keeps the row and shows the error when the deletion fails', () => {
+      askToDelete('Contrat a');
+      button('Supprimer').click();
+      backend.expectOne('/api/contracts/a').flush({ status: 500, detail: 'Unexpected error' }, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+
+      expect(el.querySelector('[role=alert]')?.textContent).toContain('Unexpected error');
+      expect(titles()).toEqual(['Contrat a', 'Contrat b']);
+      expect(button('Supprimer').disabled).toBe(false);
+    });
+
+    it('drops the row of a contract already deleted elsewhere', () => {
+      askToDelete('Contrat b');
+      button('Supprimer').click();
+      backend.expectOne('/api/contracts/b').flush({ status: 404, detail: 'Contract not found' }, { status: 404, statusText: 'Not Found' });
+      fixture.detectChanges();
+
+      expect(titles()).toEqual(['Contrat a']);
+      expect(el.querySelector('[role=alert]')).toBeNull();
+    });
+  });
 });
