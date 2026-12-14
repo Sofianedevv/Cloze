@@ -52,6 +52,7 @@ import { AuthService } from './auth.service';
               <p class="muted small">Vous reviendrez à la page demandée après connexion</p>
             }
           }
+          <p class="muted small">Pas encore de compte ? <a class="inline" routerLink="/register">Créer un compte</a></p>
         </form>
       </main>
     </div>

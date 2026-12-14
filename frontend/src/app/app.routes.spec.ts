@@ -5,6 +5,7 @@ import { Router, provideRouter, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from './app.routes';
 import { LoginPage } from './auth/login.page';
+import { RegisterPage } from './auth/register.page';
 import { ContractsPage } from './contracts/contracts.page';
 import { LandingPage } from './landing/landing.page';
 
@@ -44,6 +45,15 @@ describe('routes', () => {
   it('sends a signed-in user away from the login page to the workspace', async () => {
     const h = await harness(true);
     expect(await h.navigateByUrl('/login')).toBeInstanceOf(ContractsPage);
+    expect(TestBed.inject(Router).url).toBe('/');
+  });
+
+  it('serves the sign-up page to visitors only', async () => {
+    expect(await (await harness(false)).navigateByUrl('/register')).toBeInstanceOf(RegisterPage);
+    TestBed.resetTestingModule();
+    sessionStorage.clear();
+    const h = await harness(true);
+    expect(await h.navigateByUrl('/register')).toBeInstanceOf(ContractsPage);
     expect(TestBed.inject(Router).url).toBe('/');
   });
 

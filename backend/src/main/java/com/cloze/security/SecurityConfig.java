@@ -25,7 +25,7 @@ import java.util.List;
 @Configuration
 public class SecurityConfig {
 
-    /** Stateless: POST /api/auth/login returns a signed JWT, every other request carries it as a bearer token. */
+    /** Stateless: POST /api/auth/login (or /register) returns a signed JWT, every other request carries it as a bearer token. */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
@@ -40,7 +40,7 @@ public class SecurityConfig {
                         .permissionsPolicyHeader(p -> p.policy("camera=(), microphone=(), geolocation=(), payment=()")))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(toProblemDetail)

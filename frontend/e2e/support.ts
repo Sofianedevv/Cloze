@@ -13,7 +13,8 @@ const RISK_RULES = `
   ('LATE_PENALTIES', 'Pénalités élevées', 'Pénalités de retard ou forfaitaires disproportionnées ou non plafonnées.', 'HIGH')`;
 
 /**
- * A new organization and its user, inserted in the local pgvector container: no API creates users.
+ * A new organization and its user, inserted in the local pgvector container: risk rules have no API, and a
+ * direct insert skips the BCrypt cost of /api/auth/register.
  * A fresh tenant per test keeps tests independent and each one under the hourly quota.
  */
 export function createOrganization(options: { riskRules: boolean }): E2eUser {

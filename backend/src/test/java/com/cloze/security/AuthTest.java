@@ -39,6 +39,7 @@ class AuthTest {
             DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
 
     private static final String PASSWORD = "s3cret-pass";
+    private static final String NEW_PASSWORD = "a-longer-s3cret-pass";
 
     @Autowired MockMvcTester mvc;
     @Autowired JdbcTemplate jdbc;
@@ -96,6 +97,75 @@ class AuthTest {
         String forged = parts[0] + "." + forgedPayload + "." + parts[2];
         assertProblem(mvc.get().uri("/api/contracts").header(HttpHeaders.AUTHORIZATION, "Bearer " + forged).exchange(),
                 HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void registerCreatesANewOrganizationAndLogsIn() throws Exception {
+        String newEmail = "New-" + UUID.randomUUID() + "@Test.local";
+        String orgName = "Cabinet " + UUID.randomUUID();
+
+        MvcTestResult res = register(newEmail, NEW_PASSWORD, "  " + orgName + " ");
+
+        assertThat(res).hasStatus(HttpStatus.CREATED);
+        assertThat(res).bodyJson().extractingPath("$.email").isEqualTo(newEmail.toLowerCase());
+        String token = JsonPath.read(res.getResponse().getContentAsString(), "$.token");
+        // the new organization is empty: the seeded one's contract stays invisible
+        MvcTestResult contracts = mvc.get().uri("/api/contracts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token).exchange();
+        assertThat(contracts).hasStatusOk();
+        assertThat(contracts).bodyJson().extractingPath("$").asArray().isEmpty();
+
+        var row = jdbc.queryForMap("select o.name, u.password_hash from users u join organizations o on o.id = u.organization_id "
+                + "where u.email = ?", newEmail.toLowerCase());
+        assertThat(row.get("name")).isEqualTo(orgName);
+        assertThat((String) row.get("password_hash")).startsWith("{bcrypt}");
+        assertThat(login(newEmail, NEW_PASSWORD)).hasStatusOk();
+    }
+
+    @Test
+    void registerIgnoresAnOrganizationOrRoleSentByTheClient() {
+        String newEmail = "intruder-" + UUID.randomUUID() + "@test.local";
+        MvcTestResult res = mvc.post().uri("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + newEmail + "\",\"password\":\"" + NEW_PASSWORD + "\",\"organizationName\":\"Mine\","
+                        + "\"organizationId\":\"" + orgId + "\",\"role\":\"ADMIN\"}").exchange();
+
+        assertThat(res).hasStatus(HttpStatus.CREATED);
+        UUID joined = jdbc.queryForObject("select organization_id from users where email = ?", UUID.class, newEmail);
+        assertThat(joined).isNotEqualTo(orgId);
+    }
+
+    @Test
+    void takenEmailIs409WhateverItsCaseAndCreatesNothing() {
+        String orgName = "Dup " + UUID.randomUUID();
+
+        MvcTestResult res = register(email.toUpperCase(), "another-password", orgName);
+
+        assertProblem(res, HttpStatus.CONFLICT);
+        assertThat(res).bodyJson().extractingPath("$.detail").isEqualTo("An account already exists for this email");
+        assertThat(jdbc.queryForObject("select count(*) from organizations where name = ?", Integer.class, orgName)).isZero();
+        assertThat(login(email, PASSWORD)).hasStatusOk();
+    }
+
+    @Test
+    void invalidRegistrationIs400WithoutInternalDetails() throws Exception {
+        String ok = "ok-" + UUID.randomUUID() + "@test.local";
+        MvcTestResult[] invalid = {
+                register("not-an-email", NEW_PASSWORD, "Org"),
+                register(ok, "short-pw", "Org"),
+                register(ok, NEW_PASSWORD, "   "),
+                // 37 characters but 74 UTF-8 bytes: over the BCrypt limit
+                register(ok, "é".repeat(37), "Org"),
+        };
+        for (MvcTestResult res : invalid) {
+            assertProblem(res, HttpStatus.BAD_REQUEST);
+            assertThat(res.getResponse().getContentAsString()).doesNotContain("Exception", "jakarta");
+        }
+        assertThat(jdbc.queryForObject("select count(*) from users where email = ?", Integer.class, ok)).isZero();
+    }
+
+    private MvcTestResult register(String email, String password, String organizationName) {
+        return mvc.post().uri("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\",\"organizationName\":\"" + organizationName + "\"}")
+                .exchange();
     }
 
     private MvcTestResult login(String email, String password) {

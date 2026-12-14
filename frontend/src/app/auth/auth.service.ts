@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, map, tap } from 'rxjs';
-import { LoginResponse } from '../api';
+import { LoginResponse, RegisterRequest } from '../api';
 
 const STORAGE_KEY = 'cloze.session';
 
@@ -24,7 +24,16 @@ export class AuthService {
   }
 
   login(email: string, password: string): Observable<void> {
-    return this.http.post<LoginResponse>('/api/auth/login', { email, password }).pipe(
+    return this.start(this.http.post<LoginResponse>('/api/auth/login', { email, password }));
+  }
+
+  /** Creates a new organization with this user as its first member, then signs in. */
+  register(request: RegisterRequest): Observable<void> {
+    return this.start(this.http.post<LoginResponse>('/api/auth/register', request));
+  }
+
+  private start(call: Observable<LoginResponse>): Observable<void> {
+    return call.pipe(
       tap((session) => {
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
         this.session.set(session);

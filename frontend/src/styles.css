@@ -137,6 +137,10 @@ kbd {
 }
 .field input:focus, .ask textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .field input[aria-invalid='true'] { border-color: var(--negative); }
+.field small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.field small.invalid { color: var(--negative); }
+a.inline { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+a.inline:hover { text-decoration-thickness: 2px; }
 
 /* Contract dashboard */
 .page { max-width: 1200px; margin: 0 auto; padding: 32px; display: flex; flex-direction: column; gap: 16px; }

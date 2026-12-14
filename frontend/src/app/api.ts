@@ -8,6 +8,13 @@ export interface LoginResponse {
   email: string;
 }
 
+/** No organizationId nor role: the backend creates a new organization for every sign-up. */
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  organizationName: string;
+}
+
 export type ContractStatus = 'UPLOADED' | 'PROCESSING' | 'READY' | 'FAILED';
 
 export interface ContractResponse {

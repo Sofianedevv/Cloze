@@ -5,12 +5,13 @@ import { catchError, throwError } from 'rxjs';
 import { toApiError } from '../api';
 import { AuthService } from './auth.service';
 
-export const LOGIN_URL = '/api/auth/login';
+/** Login and sign-up: public calls, where a 401 means wrong credentials, not an expired session. */
+const isAuthCall = (url: string): boolean => url.startsWith('/api/auth/');
 
 /** Adds the bearer token to API calls, the Q&A stream included (it goes through HttpClient too). */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const token = inject(AuthService).token();
-  if (!token || !req.url.startsWith('/api/') || req.url === LOGIN_URL) {
+  if (!token || !req.url.startsWith('/api/') || isAuthCall(req.url)) {
     return next(req);
   }
   return next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }));
@@ -25,8 +26,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       if (!(e instanceof HttpErrorResponse)) {
         return throwError(() => e);
       }
-      // a failed login is a wrong password, not an expired session
-      if (e.status === 401 && req.url !== LOGIN_URL) {
+      if (e.status === 401 && !isAuthCall(req.url)) {
         auth.logout();
         router.navigate(['/login'], { queryParams: { returnUrl: router.url } });
       }
