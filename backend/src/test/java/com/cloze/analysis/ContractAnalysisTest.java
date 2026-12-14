@@ -132,6 +132,30 @@ class ContractAnalysisTest {
     }
 
     @Test
+    void signedUpAccountGetsRisksFromTheDefaultRules() {
+        String email = "signup-" + UUID.randomUUID() + "@test.local";
+        String password = "a-longer-s3cret-pass";
+        assertThat(mvc.post().uri("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\",\"organizationName\":\"Cabinet\"}")
+                .exchange()).hasStatus(HttpStatus.CREATED);
+        UUID org = jdbc.queryForObject("select organization_id from users where email = ?", UUID.class, email);
+        UUID contract = contract(org, email, "READY");
+        String signUpMarker = "MARKER" + UUID.randomUUID().toString().replace("-", "");
+        chunk(contract, org, 0, 1, PENALTIES + " " + signUpMarker);
+        chatModel.script(signUpMarker, validReply().replace("\"UNCAPPED_PENALTY\"", "\"LATE_PENALTIES\""));
+
+        MvcTestResult res = mvc.post().uri("/api/contracts/{id}/analysis", contract).with(bearer(email, password)).exchange();
+
+        assertThat(res).hasStatusOk();
+        assertThat(res).bodyJson().extractingPath("$.risks[0].ruleCode").isEqualTo("LATE_PENALTIES");
+        assertThat(res).bodyJson().extractingPath("$.risks[0].severity").isEqualTo("HIGH");
+        assertThat(res).bodyJson().extractingPath("$.attempts").isEqualTo(1);
+        assertThat(chatModel.prompts().stream().filter(p -> p.contains(signUpMarker)).findFirst().orElseThrow())
+                .contains("UNLIMITED_LIABILITY", "LATE_PENALTIES", "JURISDICTION")
+                .doesNotContain("(aucune règle)");
+    }
+
+    @Test
     void invalidOutputsAreSentBackWithTheirErrorsUntilValid() {
         String missingPartiesAndUnknownRule = validReply()
                 .replace("\"parties\"", "\"partiesTypo\"")

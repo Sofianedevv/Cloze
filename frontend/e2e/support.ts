@@ -7,14 +7,9 @@ export interface E2eUser {
   password: string;
 }
 
-const RISK_RULES = `
-  ('UNLIMITED_LIABILITY', 'Responsabilité illimitée', 'Une partie engage sa responsabilité sans plafond ni exclusion des dommages indirects.', 'CRITICAL'),
-  ('UNILATERAL_TERMINATION', 'Résiliation unilatérale', 'Une seule partie peut résilier à tout moment, sans motif ni préavis raisonnable.', 'HIGH'),
-  ('LATE_PENALTIES', 'Pénalités élevées', 'Pénalités de retard ou forfaitaires disproportionnées ou non plafonnées.', 'HIGH')`;
-
 /**
- * A new organization and its user, inserted in the local pgvector container: risk rules have no API, and a
- * direct insert skips the BCrypt cost of /api/auth/register.
+ * A new organization and its user, inserted in the local pgvector container: a direct insert skips the BCrypt cost of
+ * /api/auth/register. With riskRules, it gets the default rules, exactly as a sign-up does.
  * A fresh tenant per test keeps tests independent and each one under the hourly quota.
  */
 export function createOrganization(options: { riskRules: boolean }): E2eUser {
@@ -29,7 +24,7 @@ export function createOrganization(options: { riskRules: boolean }): E2eUser {
     BEGIN;
     INSERT INTO organizations (id, name) VALUES ('${id}', 'E2E ${id}');
     INSERT INTO users (organization_id, email, password_hash) VALUES ('${id}', '${user.email}', '{noop}${user.password}');
-    ${options.riskRules ? `INSERT INTO risk_rules (organization_id, code, title, description, severity) SELECT '${id}', r.* FROM (VALUES ${RISK_RULES}) AS r;` : ''}
+    ${options.riskRules ? `INSERT INTO risk_rules (organization_id, code, title, description, severity) SELECT '${id}', code, title, description, severity FROM default_risk_rules;` : ''}
     COMMIT;`;
   execFileSync('docker', ['exec', '-i', containers[0], 'psql', '-U', 'cloze', '-d', 'cloze', '-v', 'ON_ERROR_STOP=1', '-q'], { input: sql });
   return user;

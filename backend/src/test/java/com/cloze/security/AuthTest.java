@@ -119,6 +119,13 @@ class AuthTest {
         assertThat(row.get("name")).isEqualTo(orgName);
         assertThat((String) row.get("password_hash")).startsWith("{bcrypt}");
         assertThat(login(newEmail, NEW_PASSWORD)).hasStatusOk();
+
+        // the new organization starts with every default risk rule, enabled, like any other account
+        String rulesOfNewOrg = "select code, title, description, severity from risk_rules r join users u on u.organization_id = r.organization_id "
+                + "where u.email = ? and r.enabled order by code";
+        assertThat(jdbc.queryForList(rulesOfNewOrg, newEmail.toLowerCase()))
+                .isNotEmpty()
+                .isEqualTo(jdbc.queryForList("select code, title, description, severity from default_risk_rules order by code"));
     }
 
     @Test

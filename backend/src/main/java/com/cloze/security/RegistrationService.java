@@ -37,9 +37,12 @@ public class RegistrationService {
         // hashed before the insert: a taken email costs the same time as a free one
         String hash = passwordEncoder.encode(password);
         try {
-            // one statement: a duplicate email rolls the organization back too
-            jdbc.update("with org as (insert into organizations (name) values (?) returning id) "
-                    + "insert into users (organization_id, email, password_hash) select id, ?, ? from org",
+            // one statement: a duplicate email rolls the organization and its rules back too
+            jdbc.update("""
+                            with org as (insert into organizations (name) values (?) returning id),
+                                 member as (insert into users (organization_id, email, password_hash) select id, ?, ? from org)
+                            insert into risk_rules (organization_id, code, title, description, severity)
+                            select org.id, d.code, d.title, d.description, d.severity from org cross join default_risk_rules d""",
                     organizationName.strip(), normalizedEmail, hash);
         } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account already exists for this email");
