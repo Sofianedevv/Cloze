@@ -46,13 +46,14 @@ ng test
 
 ## Running end-to-end tests
 
-For end-to-end (e2e) testing, run:
+Playwright (Chromium) against the real stack, OpenAI calls included (one analysis + two answers per run):
 
 ```bash
-ng e2e
+npx playwright install chromium   # once
+npm run e2e
 ```
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+Prerequisites: the `pgvector/pgvector:pg17` container running (`docker compose up -d`), and `OPENAI_API_KEY` / `JWT_SECRET` (and `DATABASE_URL` if not 5432) in the shell. The backend (`:8080`, or `BACKEND_PORT`) and `ng serve` (`:4200`) are reused when already up, started otherwise; with another `BACKEND_PORT`, run `ng serve` yourself with a proxy to that port. Each test inserts its own organizations and users with `docker exec … psql`; they stay in the local database.
 
 ## Additional Resources
 
