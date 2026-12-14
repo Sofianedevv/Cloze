@@ -61,6 +61,12 @@ describe('AuditPage', () => {
     fixture.detectChanges();
   }
 
+  /** Once READY, the analysis panel reads the latest saved analysis: none here. */
+  function noSavedAnalysis(): void {
+    backend.expectOne({ method: 'GET', url: '/api/contracts/c1/analysis' }).flush(null, { status: 204, statusText: 'No Content' });
+    fixture.detectChanges();
+  }
+
   it('follows indexing until READY, then enables analysis and questions', () => {
     start();
     backend.expectOne('/api/contracts/c1').flush(contract('PROCESSING'));
@@ -72,6 +78,7 @@ describe('AuditPage', () => {
     expect((el.querySelector('.panel-actions button') as HTMLButtonElement).disabled).toBe(true);
 
     poll(contract('READY'));
+    noSavedAnalysis();
     expect(el.textContent).not.toContain('Indexation en cours');
     expect(el.querySelector('.topbar .status')?.textContent).toContain('Prêt');
     expect((el.querySelector('.panel-actions button') as HTMLButtonElement).disabled).toBe(false);
@@ -97,6 +104,7 @@ describe('AuditPage', () => {
     start();
     backend.expectOne('/api/contracts/c1').flush(contract('READY', 'contrat.docx'));
     fixture.detectChanges();
+    noSavedAnalysis();
 
     backend.expectNone('/api/contracts/c1/file');
     expect(el.textContent).toContain('Aperçu réservé aux PDF');
@@ -110,6 +118,7 @@ describe('AuditPage', () => {
     vi.advanceTimersByTime(2000);
     backend.expectOne('/api/contracts/c1').error(new ProgressEvent('error'));
     poll(contract('READY')); // the retry, POLL_MS later
+    noSavedAnalysis();
 
     expect(el.querySelector('[role=alert]')).toBeNull();
     expect(el.querySelector('.topbar .status')?.textContent).toContain('Prêt');

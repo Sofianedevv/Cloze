@@ -1,6 +1,7 @@
 package com.cloze.analysis;
 
 import com.cloze.contract.DeterministicEmbeddingModel;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +21,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -240,6 +242,48 @@ class ContractAnalysisTest {
     }
 
     @Test
+    void latestCompletedAnalysisIsReadAgainWithoutModelCallNorQuota() throws Exception {
+        assertThat(latest(alice, aliceContract)).hasStatus(HttpStatus.NO_CONTENT);
+        // a valid analysis, then a re-run whose output stays invalid: the failed run must not hide the valid one
+        String[] replies = new String[1 + properties.maxAttempts()];
+        java.util.Arrays.fill(replies, "{}");
+        replies[0] = validReply();
+        chatModel.script(marker, replies);
+        MvcTestResult first = analyze(alice, aliceContract);
+        assertThat(first).hasStatusOk();
+        assertThat(analyze(alice, aliceContract)).hasStatus(HttpStatus.BAD_GATEWAY);
+        int prompts = promptsWithMarker().size();
+
+        MvcTestResult saved = latest(alice, aliceContract);
+
+        assertThat(saved).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+        String firstBody = first.getResponse().getContentAsString();
+        String savedBody = saved.getResponse().getContentAsString();
+        for (String path : List.of("$.runId", "$.createdAt", "$.summary", "$.risks", "$.attempts", "$.promptTokens",
+                "$.completionTokens", "$.latencyMs")) {
+            assertThat((Object) JsonPath.read(savedBody, path)).as(path).isEqualTo(JsonPath.read(firstBody, path));
+        }
+        assertThat(new BigDecimal(JsonPath.read(savedBody, "$.estimatedCostUsd").toString())).isEqualByComparingTo("0.00096");
+        // the grounded values are kept, not recomputed
+        assertThat(saved).bodyJson().extractingPath("$.risks[0].severity").isEqualTo("HIGH");
+        assertThat(saved).bodyJson().extractingPath("$.summary.termination[0].citation.verificationStatus").isEqualTo("VERIFIED");
+        assertThat(promptsWithMarker()).hasSize(prompts);
+        assertThat(usedRequests(orgA)).isEqualTo(2);
+    }
+
+    @Test
+    void otherOrganizationCannotReadTheSavedAnalysis() {
+        chatModel.script(marker, validReply());
+        assertThat(analyze(alice, aliceContract)).hasStatusOk();
+
+        MvcTestResult res = latest(bob, aliceContract);
+
+        assertThat(res).hasStatus(HttpStatus.NOT_FOUND).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(res).bodyJson().extractingPath("$.detail").isEqualTo("Contract not found");
+        assertThat(latest(alice, UUID.randomUUID())).hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
     void otherOrganizationContractIsNotFound() {
         MvcTestResult res = analyze(alice, bobContract);
 
@@ -310,6 +354,10 @@ class ContractAnalysisTest {
 
     private MvcTestResult analyze(String email, UUID contractId) {
         return mvc.post().uri("/api/contracts/{id}/analysis", contractId).with(bearer(email, PASSWORD)).exchange();
+    }
+
+    private MvcTestResult latest(String email, UUID contractId) {
+        return mvc.get().uri("/api/contracts/{id}/analysis", contractId).with(bearer(email, PASSWORD)).exchange();
     }
 
     private java.util.List<String> promptsWithMarker() {

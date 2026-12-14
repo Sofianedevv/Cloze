@@ -30,11 +30,14 @@ import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -71,7 +74,7 @@ public class ContractAnalysisService {
 
     public record ContractAnalysisResponse(UUID runId, ContractSummary summary, List<RiskClause> risks, int attempts,
                                            int promptTokens, int completionTokens, long latencyMs,
-                                           BigDecimal estimatedCostUsd) {}
+                                           BigDecimal estimatedCostUsd, Instant createdAt) {}
 
     /** 502: the model kept returning output that does not parse or validate. The errors go to the logs, not to the client. */
     static final class InvalidAnalysisOutputException extends ResponseStatusException {
@@ -83,12 +86,16 @@ public class ContractAnalysisService {
 
     private record Rule(String code, String title, String description, RiskSeverity severity) {}
 
+    private record RecordedRun(UUID id, Instant createdAt) {}
+
     private final ContractChunkRepository chunks;
     private final ChatClient chatClient;
     private final Validator validator;
     private final JdbcTemplate jdbc;
     private final RagProperties costs;
     private final AnalysisProperties properties;
+    // the mapper Spring MVC answers with: a stored analysis reads back exactly as the client first received it
+    private final JsonMapper jsonMapper;
     // BeanOutputConverter's default mapper, plus unknown enum values read as null and missing numbers as 0:
     // verificationStatus, severity and similarityScore are overwritten anyway, so a "PENDING", an "Élevée" or an
     // omitted score from the model must not cost a repair attempt
@@ -99,7 +106,7 @@ public class ContractAnalysisService {
                     .build());
 
     public ContractAnalysisService(ContractChunkRepository chunks, ChatClient.Builder chatClientBuilder, Validator validator,
-                                   JdbcTemplate jdbc, RagProperties costs, AnalysisProperties properties) {
+                                   JdbcTemplate jdbc, RagProperties costs, AnalysisProperties properties, JsonMapper jsonMapper) {
         this.chunks = chunks;
         // contract text and the JSON schema contain { }: they must never be read as a template
         this.chatClient = chatClientBuilder.defaultTemplateRenderer(new NoOpTemplateRenderer()).defaultSystem(SYSTEM_PROMPT).build();
@@ -107,6 +114,24 @@ public class ContractAnalysisService {
         this.jdbc = jdbc;
         this.costs = costs;
         this.properties = properties;
+        this.jsonMapper = jsonMapper;
+    }
+
+    /** The latest completed analysis of the contract, as the POST returned it; empty when none was ever completed. */
+    public Optional<ContractAnalysisResponse> latest(UUID contractId, UUID organizationId) {
+        return jdbc.query("""
+                        select id, attempts, prompt_tokens, completion_tokens, latency_ms, estimated_cost, created_at, result
+                        from analysis_runs
+                        where contract_id = ? and organization_id = ? and result is not null
+                        order by created_at desc, id limit 1""",
+                (rs, i) -> {
+                    ContractAnalysis analysis = jsonMapper.readValue(rs.getString("result"), ContractAnalysis.class);
+                    return new ContractAnalysisResponse(rs.getObject("id", UUID.class), analysis.summary(), analysis.risks(),
+                            rs.getInt("attempts"), rs.getInt("prompt_tokens"), rs.getInt("completion_tokens"),
+                            rs.getLong("latency_ms"), rs.getBigDecimal("estimated_cost"),
+                            rs.getObject("created_at", OffsetDateTime.class).toInstant());
+                },
+                contractId, organizationId).stream().findFirst();
     }
 
     public ContractAnalysisResponse analyze(UUID contractId, UUID organizationId) {
@@ -125,7 +150,7 @@ public class ContractAnalysisService {
                 if (attempt > 1) {
                     // earlier attempts answered and were paid for: measure them before failing
                     recordRun(contractId, organizationId, model, promptTokens, completionTokens, elapsedMs(start),
-                            costs.estimatedCost(promptTokens, completionTokens), attempt, "PROVIDER_ERROR");
+                            costs.estimatedCost(promptTokens, completionTokens), attempt, "PROVIDER_ERROR", null);
                 }
                 throw e;
             }
@@ -147,9 +172,10 @@ public class ContractAnalysisService {
                 ContractAnalysis grounded = ground(analysis, contractChunks, rules);
                 long latencyMs = elapsedMs(start);
                 BigDecimal cost = costs.estimatedCost(promptTokens, completionTokens);
-                UUID runId = recordRun(contractId, organizationId, model, promptTokens, completionTokens, latencyMs, cost, attempt, "COMPLETED");
-                return new ContractAnalysisResponse(runId, grounded.summary(), grounded.risks(), attempt,
-                        promptTokens, completionTokens, latencyMs, cost);
+                RecordedRun run = recordRun(contractId, organizationId, model, promptTokens, completionTokens, latencyMs, cost,
+                        attempt, "COMPLETED", grounded);
+                return new ContractAnalysisResponse(run.id(), grounded.summary(), grounded.risks(), attempt,
+                        promptTokens, completionTokens, latencyMs, cost, run.createdAt());
             }
             log.info("Analysis of contract {}: attempt {} rejected: {}", contractId, attempt, errors);
             conversation.add(new AssistantMessage(output));
@@ -157,7 +183,7 @@ public class ContractAnalysisService {
         }
         // every attempt was paid for: the failed run is measured too
         recordRun(contractId, organizationId, model, promptTokens, completionTokens, elapsedMs(start),
-                costs.estimatedCost(promptTokens, completionTokens), properties.maxAttempts(), "INVALID_OUTPUT");
+                costs.estimatedCost(promptTokens, completionTokens), properties.maxAttempts(), "INVALID_OUTPUT", null);
         log.warn("Analysis of contract {} failed: no valid output after {} attempts", contractId, properties.maxAttempts());
         throw new InvalidAnalysisOutputException(properties.maxAttempts());
     }
@@ -242,13 +268,16 @@ public class ContractAnalysisService {
                 + "\nRenvoie uniquement l'objet JSON complet et corrigé, conforme au schéma, sans texte autour.";
     }
 
-    private UUID recordRun(UUID contractId, UUID organizationId, String model, int promptTokens, int completionTokens,
-                           long latencyMs, BigDecimal cost, int attempts, String outcome) {
+    /** result: the grounded analysis of a COMPLETED run, null otherwise. */
+    private RecordedRun recordRun(UUID contractId, UUID organizationId, String model, int promptTokens, int completionTokens,
+                                  long latencyMs, BigDecimal cost, int attempts, String outcome, ContractAnalysis result) {
         return jdbc.queryForObject("""
                         insert into analysis_runs (contract_id, organization_id, model, prompt_tokens, completion_tokens,
-                                                   latency_ms, estimated_cost, kind, attempts, outcome)
-                        values (?, ?, ?, ?, ?, ?, ?, 'ANALYSIS', ?, ?) returning id""",
-                UUID.class, contractId, organizationId, model, promptTokens, completionTokens, latencyMs, cost, attempts, outcome);
+                                                   latency_ms, estimated_cost, kind, attempts, outcome, result)
+                        values (?, ?, ?, ?, ?, ?, ?, 'ANALYSIS', ?, ?, ?::jsonb) returning id, created_at""",
+                (rs, i) -> new RecordedRun(rs.getObject("id", UUID.class), rs.getObject("created_at", OffsetDateTime.class).toInstant()),
+                contractId, organizationId, model, promptTokens, completionTokens, latencyMs, cost, attempts, outcome,
+                result == null ? null : jsonMapper.writeValueAsString(result));
     }
 
     private static String truncate(String text) {

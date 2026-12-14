@@ -26,6 +26,11 @@ export class ContractApi {
     return this.http.get(`/api/contracts/${id}/file`, { responseType: 'blob' });
   }
 
+  /** The latest completed analysis, read without a model call; null (204) when the contract was never analyzed. */
+  latestAnalysis(id: string): Observable<ContractAnalysisResponse | null> {
+    return this.http.get<ContractAnalysisResponse | null>(`/api/contracts/${id}/analysis`);
+  }
+
   /** Synchronous on the server: answers once the model's citations are grounded (can take a minute). */
   analyze(id: string): Observable<ContractAnalysisResponse> {
     return this.http.post<ContractAnalysisResponse>(`/api/contracts/${id}/analysis`, null);

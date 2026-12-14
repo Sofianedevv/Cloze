@@ -68,6 +68,7 @@ Les tests (`ContractTenantIsolationTest`, `ContractIngestionTest`, `ContractText
 | GET | `/api/contracts/{id}/chunks?page=0&size=20` | page de chunks par `chunk_index` (`size` ≤ 100) ou 404 |
 | DELETE | `/api/contracts/{id}` | 204 (chunks et runs supprimés en cascade) ou 404 |
 | POST | `/api/contracts/{id}/ask/stream` (`{"question"}`) | flux SSE `status`, `citations`, `token`, `refusal`, `done`, `error` ; avant le flux : 400, 404, 409, 429 (voir « Erreurs ») |
+| GET | `/api/contracts/{id}/analysis` | 200 `ContractAnalysisResponse` de la dernière analyse réussie (sans appel au modèle ni quota), 204 si le contrat n'a jamais été analysé, 404 |
 | POST | `/api/contracts/{id}/analysis` (sans corps) | 200 `ContractAnalysisResponse` ; 404, 409, 429, 502 (voir « Erreurs ») |
 
 ## Contrat JSON : analyse complète (`POST /api/contracts/{id}/analysis`)
@@ -100,7 +101,7 @@ interface ContractSummary {
   intellectualProperty: SummaryItem[];
 }
 interface ContractAnalysisResponse {
-  runId: string;                   // UUID de la ligne analysis_runs (logs, support) ; aucun endpoint ne la relit
+  runId: string;                   // UUID de la ligne analysis_runs, qui garde aussi le résultat (colonne result, V7)
   summary: ContractSummary;
   risks: RiskClause[];
   attempts: number;                // entier, 1..3
@@ -108,6 +109,7 @@ interface ContractAnalysisResponse {
   completionTokens: number;        // entier
   latencyMs: number;               // entier
   estimatedCostUsd: number;        // nombre JSON décimal, 6 décimales
+  createdAt: string;               // ISO-8601, instant du run
 }
 ```
 
@@ -143,7 +145,8 @@ Exemple :
   "promptTokens": 1200,
   "completionTokens": 300,
   "latencyMs": 2140,
-  "estimatedCostUsd": 0.000960
+  "estimatedCostUsd": 0.000960,
+  "createdAt": "2026-12-15T09:30:00Z"
 }
 ```
 

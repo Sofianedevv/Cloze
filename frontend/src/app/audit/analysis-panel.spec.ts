@@ -37,6 +37,7 @@ const ANALYSIS: ContractAnalysisResponse = {
   completionTokens: 812,
   latencyMs: 12400,
   estimatedCostUsd: 0.0029,
+  createdAt: '2026-12-15T09:30:00Z',
 };
 
 describe('AnalysisPanel', () => {
@@ -53,11 +54,26 @@ describe('AnalysisPanel', () => {
     fixture = TestBed.createComponent(AnalysisPanel);
     fixture.componentRef.setInput('contractId', 'c1');
     fixture.componentRef.setInput('ready', true);
-    fixture.detectChanges();
     el = fixture.nativeElement;
   });
 
+  afterEach(() => backend.verify());
+
+  /** Opens the panel; the server answers the read of the latest analysis (204 when there is none). */
+  function open(saved: ContractAnalysisResponse | null = null): void {
+    fixture.detectChanges();
+    const req = backend.expectOne('/api/contracts/c1/analysis');
+    expect(req.request.method).toBe('GET');
+    if (saved) {
+      req.flush(saved);
+    } else {
+      req.flush(null, { status: 204, statusText: 'No Content' });
+    }
+    fixture.detectChanges();
+  }
+
   function runAnalysis(): void {
+    open();
     (el.querySelector('.panel-actions button') as HTMLButtonElement).click();
     const req = backend.expectOne('/api/contracts/c1/analysis');
     expect(req.request.method).toBe('POST');
@@ -127,6 +143,7 @@ describe('AnalysisPanel', () => {
   });
 
   it('shows the error of a failed analysis', () => {
+    open();
     (el.querySelector('.panel-actions button') as HTMLButtonElement).click();
     backend
       .expectOne('/api/contracts/c1/analysis')
@@ -135,5 +152,60 @@ describe('AnalysisPanel', () => {
 
     expect(el.querySelector('[role=alert]')?.textContent).toContain('did not return a valid analysis');
     expect(fixture.componentInstance.running()).toBe(false);
+  });
+
+  it('shows the latest saved analysis without running a new one', () => {
+    open(ANALYSIS);
+
+    expect(el.textContent).toContain('Acme SAS (fournisseur)');
+    expect(el.textContent).toContain('Analyse du');
+    expect(el.querySelector('.panel-actions button')?.textContent).toContain('Relancer l’analyse');
+    backend.expectNone({ method: 'POST', url: '/api/contracts/c1/analysis' });
+  });
+
+  it('offers a first analysis when none was saved', () => {
+    open();
+
+    const button = el.querySelector('.panel-actions button') as HTMLButtonElement;
+    expect(button.textContent).toContain('Lancer l’analyse');
+    expect(button.disabled).toBe(false);
+    expect(el.textContent).toContain('Fiche synthétique');
+  });
+
+  it('keeps the run button disabled while the saved analysis loads, and shows a failed read', () => {
+    fixture.detectChanges();
+    expect((el.querySelector('.panel-actions button') as HTMLButtonElement).disabled).toBe(true);
+
+    backend.expectOne('/api/contracts/c1/analysis').flush({ status: 500, detail: 'Unexpected error' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Unexpected error');
+    expect((el.querySelector('.panel-actions button') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('reads nothing until the contract is indexed', () => {
+    fixture.componentRef.setInput('ready', false);
+    fixture.detectChanges();
+    backend.expectNone('/api/contracts/c1/analysis');
+
+    fixture.componentRef.setInput('ready', true);
+    open(ANALYSIS);
+    expect(el.textContent).toContain('Acme SAS (fournisseur)');
+  });
+
+  it('drops a pending run when another contract is shown', () => {
+    open();
+    (el.querySelector('.panel-actions button') as HTMLButtonElement).click();
+    const pending = backend.expectOne({ method: 'POST', url: '/api/contracts/c1/analysis' });
+
+    fixture.componentRef.setInput('contractId', 'c2');
+    fixture.detectChanges();
+    backend.expectOne({ method: 'GET', url: '/api/contracts/c2/analysis' }).flush(null, { status: 204, statusText: 'No Content' });
+    fixture.detectChanges();
+
+    expect(pending.cancelled).toBe(true);
+    expect(fixture.componentInstance.running()).toBe(false);
+    expect(fixture.componentInstance.analysis()).toBeNull();
+    expect(el.textContent).not.toContain('Acme SAS (fournisseur)');
   });
 });

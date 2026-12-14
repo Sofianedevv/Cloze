@@ -68,6 +68,8 @@ export interface ContractAnalysisResponse {
   completionTokens: number;
   latencyMs: number;
   estimatedCostUsd: number;
+  /** ISO-8601 instant of the run. */
+  createdAt: string;
 }
 
 // Q&A stream: ContractQuestionService events, in order status -> citations -> token* -> done | refusal -> done | error.

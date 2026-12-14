@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { Subscription, catchError, distinctUntilChanged, filter, finalize, of, switchMap } from 'rxjs';
 import { ContractAnalysisResponse, ContractSummary, RiskSeverity, errorMessage } from '../api';
 import { ContractApi } from '../contracts/contract-api.service';
-import { SEVERITIES, SEVERITY_LABEL } from '../format';
+import { SEVERITIES, SEVERITY_LABEL, formatDate } from '../format';
 import { Icon } from '../icon';
 import { CitationButton } from './citation';
 import { DocTarget } from './doc-target';
@@ -23,14 +24,18 @@ const SECTIONS: readonly { key: keyof ContractSummary; label: string }[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="panel-actions">
-      <button class="btn" [class.primary]="!analysis()" type="button" [disabled]="!ready() || running()" (click)="run()">
+      <button class="btn" [class.primary]="!analysis()" type="button" [disabled]="!ready() || running() || loading()" (click)="run()">
         {{ running() ? 'Analyse en cours…' : analysis() ? 'Relancer l’analyse' : 'Lancer l’analyse' }}
       </button>
       @if (analysis(); as a) {
+        <span class="muted">Analyse du {{ date(a.createdAt) }}</span>
         <app-run-meta [promptTokens]="a.promptTokens" [completionTokens]="a.completionTokens" [latencyMs]="a.latencyMs"
                       [costUsd]="a.estimatedCostUsd" [attempts]="a.attempts" />
       }
     </div>
+    @if (loading()) {
+      <p class="muted" role="status">Chargement de la dernière analyse…</p>
+    }
     @if (running()) {
       <div class="progress-note" role="status">
         <span class="progress" aria-hidden="true"></span>
@@ -117,6 +122,8 @@ export class AnalysisPanel {
 
   readonly analysis = signal<ContractAnalysisResponse | null>(null);
   readonly running = signal(false);
+  /** Reading the saved analysis back: free, no model call. */
+  readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly severity = signal<RiskSeverity | null>(null);
 
@@ -141,10 +148,41 @@ export class AnalysisPanel {
       .map((r) => ({ ...r, severityLabel: SEVERITY_LABEL[r.severity] }))
       .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
   });
+  protected readonly date = formatDate;
+  private runSubscription?: Subscription;
+
+  constructor() {
+    // once the contract is indexed, show its latest analysis instead of asking to pay for a new one;
+    // the run button stays disabled meanwhile, so no run can be overwritten by the saved one
+    toObservable(computed(() => (this.ready() ? this.contractId() : null)))
+      .pipe(
+        filter((id): id is string => id !== null),
+        distinctUntilChanged(),
+        switchMap((id) => {
+          // another contract: a run still pending belongs to the previous one, its result must never show here
+          this.runSubscription?.unsubscribe();
+          this.running.set(false);
+          this.loading.set(true);
+          this.error.set(null);
+          this.analysis.set(null);
+          return this.api.latestAnalysis(id).pipe(
+            // handled per contract: a failed read must not stop the next contract from loading
+            catchError((e: unknown) => {
+              this.error.set(errorMessage(e));
+              return of(null);
+            }),
+            finalize(() => this.loading.set(false)),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((saved) => this.analysis.set(saved));
+  }
+
   run(): void {
     this.running.set(true);
     this.error.set(null);
-    this.api
+    this.runSubscription = this.api
       .analyze(this.contractId())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

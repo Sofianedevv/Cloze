@@ -34,6 +34,18 @@ test('login, upload, analysis, sourced answer and refusal', async ({ page, brows
     await expect(unlimited.locator('.cite-page')).toHaveText('p. 3');
   });
 
+  await test.step('reopening the contract shows the saved analysis without a new run', async () => {
+    const runs: string[] = [];
+    page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/analysis') && runs.push(r.url()));
+    await page.reload();
+
+    await expect(page.getByRole('button', { name: 'Relancer l’analyse' })).toBeEnabled();
+    await expect(page.getByText(/Analyse du/)).toBeVisible();
+    await page.getByRole('tab', { name: 'Clauses à risque' }).click();
+    await expect(page.locator('article.risk').filter({ hasText: 'UNLIMITED_LIABILITY' }).locator('.sev')).toHaveText('Critique');
+    expect(runs).toEqual([]);
+  });
+
   await test.step('a question answered by the document streams with sources that open the right page', async () => {
     await page.getByRole('tab', { name: 'Assistant Q&A' }).click();
     const stream = page.waitForResponse((r) => r.url().endsWith('/ask/stream'));
