@@ -29,14 +29,16 @@ public class ContractQuestionController {
     public record AskRequest(@NotBlank @Size(max = 2000) String question) {}
 
     private final ContractRepository contracts;
+    private final OrganizationQuota quota;
     private final ContractQuestionService questions;
 
-    public ContractQuestionController(ContractRepository contracts, ContractQuestionService questions) {
+    public ContractQuestionController(ContractRepository contracts, OrganizationQuota quota, ContractQuestionService questions) {
         this.contracts = contracts;
+        this.quota = quota;
         this.questions = questions;
     }
 
-    /** Ownership and readiness are checked before the stream starts, so they fail as a plain ProblemDetail. */
+    /** Ownership, readiness and the organization's quota are checked before the stream starts, so they fail as a plain ProblemDetail. */
     @PostMapping(path = "/{id}/ask/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     Flux<ServerSentEvent<Object>> ask(@PathVariable UUID id, @Valid @RequestBody AskRequest request,
                                       @AuthenticationPrincipal AuthenticatedUser user) {
@@ -45,6 +47,7 @@ public class ContractQuestionController {
         if (contract.getStatus() != ContractStatus.READY) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The contract is not indexed yet (status " + contract.getStatus() + ")");
         }
+        quota.acquire(user.organizationId());
         return questions.ask(id, user.organizationId(), request.question());
     }
 }

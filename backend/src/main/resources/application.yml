@@ -40,3 +40,10 @@ cloze:
     # USD per million tokens of the configured chat model, for analysis_runs.estimated_cost
     input-cost-per-million-tokens: ${OPENAI_CHAT_INPUT_COST:0.40}
     output-cost-per-million-tokens: ${OPENAI_CHAT_OUTPUT_COST:1.60}
+  analysis:
+    # model calls for one full analysis, first try included: invalid JSON or schema is sent back with its errors
+    max-attempts: ${ANALYSIS_MAX_ATTEMPTS:3}
+    # CitationGrounding score (1 = exact quote) from which a citation is VERIFIED
+    min-quote-similarity: ${ANALYSIS_MIN_QUOTE_SIMILARITY:0.85}
+    # questions + analyses an organization may start per clock hour (HTTP 429 beyond)
+    org-requests-per-hour: ${ORG_REQUESTS_PER_HOUR:60}

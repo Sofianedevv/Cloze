@@ -17,7 +17,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -47,7 +46,6 @@ public class ContractQuestionService {
             - Réponds dans la langue de la question.""".formatted(INSUFFICIENT_EVIDENCE_MESSAGE);
 
     private static final Logger log = LoggerFactory.getLogger(ContractQuestionService.class);
-    private static final BigDecimal ONE_MILLION = BigDecimal.valueOf(1_000_000);
 
     public enum AnswerStatus { ANSWERED, INSUFFICIENT_EVIDENCE }
 
@@ -175,18 +173,12 @@ public class ContractQuestionService {
         int completionTokens = usage == null ? 0 : Objects.requireNonNullElse(usage.getCompletionTokens(), 0);
         String model = metadata != null && StringUtils.hasText(metadata.getModel()) ? metadata.getModel() : "unknown";
         long latencyMs = elapsedMs(start);
-        BigDecimal cost = estimatedCost(promptTokens, completionTokens);
+        BigDecimal cost = properties.estimatedCost(promptTokens, completionTokens);
         UUID runId = jdbc.queryForObject("""
                         insert into analysis_runs (contract_id, organization_id, model, prompt_tokens, completion_tokens, latency_ms, estimated_cost)
                         values (?, ?, ?, ?, ?, ?, ?) returning id""",
                 UUID.class, contractId, organizationId, model, promptTokens, completionTokens, latencyMs, cost);
         return new DoneEvent(status, runId, promptTokens, completionTokens, latencyMs, cost);
-    }
-
-    private BigDecimal estimatedCost(int promptTokens, int completionTokens) {
-        return properties.inputCostPerMillionTokens().multiply(BigDecimal.valueOf(promptTokens))
-                .add(properties.outputCostPerMillionTokens().multiply(BigDecimal.valueOf(completionTokens)))
-                .divide(ONE_MILLION, 6, RoundingMode.HALF_UP);
     }
 
     private static long elapsedMs(long start) {

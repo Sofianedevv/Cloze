@@ -10,11 +10,16 @@ import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Test double of the external chat client: streams a fixed answer in tokens, then a last chunk with the usage,
- * like OpenAI with include_usage. Keeps every prompt it receives so tests can check what reached the model.
+ * Test double of the external chat client. stream: a fixed answer in tokens, then a last chunk with the usage,
+ * like OpenAI with include_usage. call: the next reply scripted for a marker found in the prompt, with the same usage.
+ * Keeps every prompt it receives so tests can check what reached the model.
  */
 public class ScriptedChatModel implements ChatModel {
 
@@ -30,6 +35,12 @@ public class ScriptedChatModel implements ChatModel {
             "étayée dans le document. »");
 
     private final List<String> prompts = new CopyOnWriteArrayList<>();
+    private final Map<String, Queue<String>> scripts = new ConcurrentHashMap<>();
+
+    /** Replies, in order, to the call() prompts containing marker. A reply equal to PROVIDER_FAILURE fails like an outage. */
+    public void script(String marker, String... replies) {
+        scripts.put(marker, new ConcurrentLinkedQueue<>(List.of(replies)));
+    }
 
     public List<String> prompts() {
         return prompts;
@@ -50,7 +61,16 @@ public class ScriptedChatModel implements ChatModel {
 
     @Override
     public ChatResponse call(Prompt prompt) {
-        throw new UnsupportedOperationException("Only streaming is used");
+        String text = prompt.getContents();
+        prompts.add(text);
+        String reply = scripts.entrySet().stream().filter(e -> text.contains(e.getKey())).findFirst()
+                .map(e -> e.getValue().poll())
+                .orElseThrow(() -> new IllegalStateException("No scripted reply left for this prompt"));
+        if (reply.equals(PROVIDER_FAILURE)) {
+            throw new IllegalStateException("503 from chat provider");
+        }
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(reply))),
+                ChatResponseMetadata.builder().model(MODEL).usage(new DefaultUsage(PROMPT_TOKENS, COMPLETION_TOKENS)).build());
     }
 
     private static ChatResponse chunk(String token) {
