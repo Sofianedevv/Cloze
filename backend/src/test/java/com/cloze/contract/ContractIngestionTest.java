@@ -2,6 +2,7 @@ package com.cloze.contract;
 
 import com.jayway.jsonpath.JsonPath;
 import com.cloze.analysis.ScriptedChatModel;
+import com.cloze.security.TokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +33,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static com.cloze.security.BearerAuth.bearer;
 
 /** Upload -> async ingestion -> chunks and embeddings in Postgres -> paged chunks, with the real parsers and database. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -52,6 +53,7 @@ class ContractIngestionTest {
     @Autowired MockMvcTester mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder encoder;
+    @Autowired TokenService tokens;
     @LocalServerPort int port;
 
     // fresh tenants per test: no cleanup, no ordering between tests
@@ -84,6 +86,11 @@ class ContractIngestionTest {
         assertThat(jdbc.queryForObject("select organization_id from contracts where id = ?", UUID.class, id)).isEqualTo(aliceOrg);
 
         awaitStatus(id, "READY");
+
+        MvcTestResult file = mvc.get().uri("/api/contracts/{id}/file", id).with(bearer(alice, PASSWORD)).exchange();
+        assertThat(file).hasStatusOk().hasContentType(MediaType.APPLICATION_PDF);
+        assertThat(file.getResponse().getContentAsByteArray()).isEqualTo(pdf);
+        assertThat(file.getResponse().getHeader("Content-Disposition")).startsWith("inline").contains("contrat-vente.pdf");
 
         MvcTestResult chunks = chunks(alice, id, "");
         assertThat(chunks).hasStatusOk();
@@ -128,8 +135,9 @@ class ContractIngestionTest {
         UUID id = id(upload(alice, "contrat.pdf", ContractFiles.pdf(new ContractFiles.Page(null, List.of("Clause.")))));
         awaitStatus(id, "READY");
 
-        assertProblem(mvc.get().uri("/api/contracts/{id}", id).with(httpBasic(bob, PASSWORD)).exchange(), HttpStatus.NOT_FOUND);
+        assertProblem(mvc.get().uri("/api/contracts/{id}", id).with(bearer(bob, PASSWORD)).exchange(), HttpStatus.NOT_FOUND);
         assertProblem(chunks(bob, id, ""), HttpStatus.NOT_FOUND);
+        assertProblem(mvc.get().uri("/api/contracts/{id}/file", id).with(bearer(bob, PASSWORD)).exchange(), HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -181,7 +189,7 @@ class ContractIngestionTest {
         });
 
         HttpStatusCode status = RestClient.create("http://localhost:" + port).post().uri("/api/contracts")
-                .headers(h -> h.setBasicAuth(alice, PASSWORD))
+                .headers(h -> h.setBearerAuth(tokens.login(alice, PASSWORD).token()))
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(form)
                 .exchange((req, res) -> res.getStatusCode());
@@ -203,15 +211,15 @@ class ContractIngestionTest {
     private MvcTestResult upload(String email, String fileName, byte[] bytes) {
         return mvc.post().uri("/api/contracts").multipart()
                 .file(new MockMultipartFile("file", fileName, MediaType.APPLICATION_OCTET_STREAM_VALUE, bytes))
-                .with(httpBasic(email, PASSWORD)).exchange();
+                .with(bearer(email, PASSWORD)).exchange();
     }
 
     private MvcTestResult contract(String email, UUID id) {
-        return mvc.get().uri("/api/contracts/{id}", id).with(httpBasic(email, PASSWORD)).exchange();
+        return mvc.get().uri("/api/contracts/{id}", id).with(bearer(email, PASSWORD)).exchange();
     }
 
     private MvcTestResult chunks(String email, UUID id, String query) {
-        return mvc.get().uri("/api/contracts/" + id + "/chunks" + query).with(httpBasic(email, PASSWORD)).exchange();
+        return mvc.get().uri("/api/contracts/" + id + "/chunks" + query).with(bearer(email, PASSWORD)).exchange();
     }
 
     private void awaitStatus(UUID id, String expected) {

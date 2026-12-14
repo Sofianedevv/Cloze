@@ -1,0 +1,106 @@
+import { HttpEventType, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { authInterceptor, errorInterceptor } from '../auth/interceptors';
+import { AskPanel } from './ask-panel';
+import { DocTarget } from './doc-target';
+
+const CITATIONS =
+  'event:citations\ndata:[{"ref":1,"chunkId":"k1","chunkIndex":0,"pageNumber":4,"sectionTitle":"Article 9 - Résiliation",' +
+  '"content":"Chaque partie peut résilier le contrat avec un préavis de trois mois notifié par lettre recommandée.","score":0.8}]\n\n';
+
+describe('AskPanel', () => {
+  let fixture: ComponentFixture<AskPanel>;
+  let backend: HttpTestingController;
+  let el: HTMLElement;
+
+  beforeEach(() => {
+    // the app's own HTTP setup: errors reach the component as ApiError
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(withInterceptors([authInterceptor, errorInterceptor])), provideHttpClientTesting()],
+    });
+    backend = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(AskPanel);
+    fixture.componentRef.setInput('contractId', 'c1');
+    fixture.componentRef.setInput('ready', true);
+    fixture.detectChanges();
+    el = fixture.nativeElement;
+  });
+
+  function ask(question: string): TestRequest {
+    fixture.componentInstance.question.set(question);
+    fixture.componentInstance.ask();
+    return backend.expectOne('/api/contracts/c1/ask/stream');
+  }
+
+  function stream(req: TestRequest, text: string): void {
+    req.event({ type: HttpEventType.DownloadProgress, loaded: text.length, partialText: text });
+    fixture.detectChanges();
+  }
+
+  it('streams the answer, links its [n] markers to the cited page and shows the run cost', () => {
+    const cited: DocTarget[] = [];
+    fixture.componentInstance.cite.subscribe((t) => cited.push(t));
+    const req = ask('Quel préavis ?');
+    expect(req.request.body).toEqual({ question: 'Quel préavis ?' });
+
+    let body = 'event:status\ndata:{"stage":"retrieving"}\n\n';
+    stream(req, body);
+    expect(el.textContent).toContain('Recherche des passages pertinents');
+
+    body += CITATIONS + 'event:token\ndata:{"text":"Trois mois "}\n\n';
+    stream(req, body);
+    body += 'event:token\ndata:{"text":"[1]."}\n\n';
+    stream(req, body);
+    expect(el.querySelector('.answer')?.textContent).toBe('Trois mois [1].');
+
+    req.flush(body + 'event:done\ndata:{"status":"ANSWERED","runId":"r1","promptTokens":1200,"completionTokens":34,"latencyMs":3200,"estimatedCost":0.00054}\n\n');
+    fixture.detectChanges();
+    expect(el.textContent).toMatch(/1\s234 tokens · 3,2 s/);
+    expect(fixture.componentInstance.streaming()).toBe(false);
+
+    (el.querySelector('.answer .ref') as HTMLButtonElement).click();
+    expect(cited).toEqual([{ page: 4, quote: 'Chaque partie peut résilier le contrat avec un préavis de' }]);
+  });
+
+  it('shows the refusal instead of the answer when the document lacks the information', () => {
+    const req = ask('Quelle est la loi applicable ?');
+    req.flush(
+      'event:status\ndata:{"stage":"retrieving"}\n\n' +
+        'event:refusal\ndata:{"status":"INSUFFICIENT_EVIDENCE","message":"Information absente ou insuffisamment étayée dans le document."}\n\n' +
+        'event:done\ndata:{"status":"INSUFFICIENT_EVIDENCE","runId":null,"promptTokens":0,"completionTokens":0,"latencyMs":400,"estimatedCost":0}\n\n',
+    );
+    fixture.detectChanges();
+
+    expect(el.querySelector('.refusal')?.textContent).toContain('Information absente du document');
+    expect(el.querySelector('.refusal')?.textContent).toContain('Information absente ou insuffisamment étayée dans le document.');
+    expect(el.querySelector('.answer')).toBeNull();
+    expect(el.textContent).toContain('Aucun appel au modèle');
+  });
+
+  it('shows a ProblemDetail refused before the stream', () => {
+    const req = ask('Q');
+    req.flush('{"status":409,"detail":"The contract is not indexed yet (status PROCESSING)"}', { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('not indexed yet');
+  });
+
+  it('shows an error event sent mid-stream', () => {
+    const req = ask('Q');
+    req.flush('event:status\ndata:{"stage":"retrieving"}\n\nevent:error\ndata:{"detail":"The language model provider returned an error. Try again later."}\n\n');
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('provider returned an error');
+  });
+
+  it('closes the stream when the component is destroyed', () => {
+    const req = ask('Q');
+    stream(req, 'event:status\ndata:{"stage":"generating"}\n\n');
+
+    fixture.destroy();
+
+    expect(req.cancelled).toBe(true);
+  });
+});

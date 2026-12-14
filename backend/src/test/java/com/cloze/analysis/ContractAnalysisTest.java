@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static com.cloze.security.BearerAuth.bearer;
 
 /** Structured analysis end to end on the real database: repair loop, grounding, metrics, quota, tenancy. Only the AI clients are doubles. */
 @SpringBootTest
@@ -243,7 +243,7 @@ class ContractAnalysisTest {
         chatModel.script(marker, validReply());
 
         MvcTestResult analysis = analyze(alice, aliceContract);
-        MvcTestResult question = mvc.post().uri("/api/contracts/{id}/ask/stream", aliceContract).with(httpBasic(alice, PASSWORD))
+        MvcTestResult question = mvc.post().uri("/api/contracts/{id}/ask/stream", aliceContract).with(bearer(alice, PASSWORD))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"question\":\"Quel est le préavis ?\"}").exchange();
 
         assertThat(analysis).hasStatus(HttpStatus.TOO_MANY_REQUESTS).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
@@ -285,7 +285,7 @@ class ContractAnalysisTest {
     }
 
     private MvcTestResult analyze(String email, UUID contractId) {
-        return mvc.post().uri("/api/contracts/{id}/analysis", contractId).with(httpBasic(email, PASSWORD)).exchange();
+        return mvc.post().uri("/api/contracts/{id}/analysis", contractId).with(bearer(email, PASSWORD)).exchange();
     }
 
     private java.util.List<String> promptsWithMarker() {

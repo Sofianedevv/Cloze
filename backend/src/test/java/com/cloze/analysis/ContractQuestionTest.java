@@ -29,7 +29,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static com.cloze.security.BearerAuth.bearer;
 
 /** Hybrid retrieval + guard + SSE + analysis_runs, against the real database; only the AI clients are doubles. */
 @SpringBootTest
@@ -220,7 +220,7 @@ class ContractQuestionTest {
 
     private MvcTestResult post(String email, UUID contractId, String question) {
         return mvc.post().uri("/api/contracts/{id}/ask/stream", contractId)
-                .with(httpBasic(email, PASSWORD))
+                .with(bearer(email, PASSWORD))
                 .accept(MediaType.TEXT_EVENT_STREAM)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"question\":\"" + question + "\"}")

@@ -5,19 +5,26 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
+import java.util.List;
+
 @Configuration
 public class SecurityConfig {
 
-    // shortcut: HTTP Basic against the users table, replace with JWT when the Angular login screen lands
+    /** Stateless: POST /api/auth/login returns a signed JWT, every other request carries it as a bearer token. */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
@@ -26,8 +33,13 @@ public class SecurityConfig {
         return http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
-                .httpBasic(basic -> basic.authenticationEntryPoint(toProblemDetail))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/auth/login").permitAll()
+                        .anyRequest().authenticated())
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(toProblemDetail)
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(token ->
+                                UsernamePasswordAuthenticationToken.authenticated(TokenService.principal(token), token, List.of()))))
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(toProblemDetail)
                         .accessDeniedHandler((req, res, ex) -> resolver.resolveException(req, res, null, ex)))
@@ -39,6 +51,17 @@ public class SecurityConfig {
         return email -> users.findByEmailIgnoreCase(email)
                 .map(u -> new AuthenticatedUser(u.getId(), u.getOrganizationId(), u.getEmail(), u.getPasswordHash()))
                 .orElseThrow(() -> new UsernameNotFoundException("Unknown user"));
+    }
+
+    @Bean
+    JwtEncoder jwtEncoder(JwtProperties properties) {
+        return NimbusJwtEncoder.withSecretKey(properties.key()).build();
+    }
+
+    /** Checks the HS256 signature and the expiry. */
+    @Bean
+    JwtDecoder jwtDecoder(JwtProperties properties) {
+        return NimbusJwtDecoder.withSecretKey(properties.key()).build();
     }
 
     @Bean

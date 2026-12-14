@@ -6,11 +6,14 @@ import jakarta.validation.constraints.Min;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,11 +41,16 @@ public class ContractController {
     private final ContractRepository contracts;
     private final ContractChunkRepository chunks;
     private final ContractIngestionService ingestion;
+    private final ContractFileStore files;
+    private final TransactionTemplate tx;
 
-    public ContractController(ContractRepository contracts, ContractChunkRepository chunks, ContractIngestionService ingestion) {
+    public ContractController(ContractRepository contracts, ContractChunkRepository chunks, ContractIngestionService ingestion,
+                              ContractFileStore files, TransactionTemplate tx) {
         this.contracts = contracts;
         this.chunks = chunks;
         this.ingestion = ingestion;
+        this.files = files;
+        this.tx = tx;
     }
 
     /** Size limit: spring.servlet.multipart.max-file-size (413 before reaching here). Processing continues asynchronously. */
@@ -56,8 +65,13 @@ public class ContractController {
         byte[] bytes = file.getBytes();
         ContractFileType type = ContractFileType.detect(fileName, bytes).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Only PDF and DOCX files are accepted"));
-        Contract contract = contracts.save(new Contract(user.organizationId(), user.id(),
-                StringUtils.stripFilenameExtension(fileName), fileName));
+        // committed before ingestion starts: the async task must see the contract row
+        Contract contract = tx.execute(status -> {
+            Contract saved = contracts.saveAndFlush(new Contract(user.organizationId(), user.id(),
+                    StringUtils.stripFilenameExtension(fileName), fileName));
+            files.save(saved.getId(), user.organizationId(), bytes);
+            return saved;
+        });
         ingestion.ingest(contract.getId(), user.organizationId(), bytes, type);
         return ResponseEntity.accepted()
                 .location(URI.create("/api/contracts/" + contract.getId()))
@@ -76,6 +90,20 @@ public class ContractController {
         return contracts.findByIdAndOrganizationId(id, user.organizationId())
                 .map(ContractResponse::from)
                 .orElseThrow(ContractController::notFound);
+    }
+
+    /** The original upload, for the document viewer. Content type from the type detected at upload, never from the client. */
+    @GetMapping("/{id}/file")
+    ResponseEntity<byte[]> file(@PathVariable UUID id, @AuthenticationPrincipal AuthenticatedUser user) {
+        Contract contract = contracts.findByIdAndOrganizationId(id, user.organizationId()).orElseThrow(ContractController::notFound);
+        byte[] content = files.find(id, user.organizationId()).orElseThrow(ContractController::notFound);
+        MediaType type = ContractFileType.detect(contract.getFileName(), content).map(ContractFileType::mediaType)
+                .orElse(MediaType.APPLICATION_OCTET_STREAM);
+        return ResponseEntity.ok()
+                .contentType(type)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename(contract.getFileName(), StandardCharsets.UTF_8).build().toString())
+                .body(content);
     }
 
     @GetMapping("/{id}/chunks")

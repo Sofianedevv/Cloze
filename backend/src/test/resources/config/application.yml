@@ -6,3 +6,6 @@ spring:
     model:
       embedding: none
       chat: none
+cloze:
+  security:
+    jwt-secret: test-only-jwt-secret-of-at-least-32-bytes

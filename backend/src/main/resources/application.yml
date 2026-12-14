@@ -32,6 +32,10 @@ spring:
         # answers must stick to the excerpts; remove if the configured model rejects temperature (reasoning models)
         temperature: 0
 cloze:
+  security:
+    # HMAC-SHA256 key of the login tokens: at least 32 bytes, never committed
+    jwt-secret: ${JWT_SECRET}
+    token-ttl: ${JWT_TTL:8h}
   rag:
     # fused score = 0.7 * cosine similarity + 0.3 * normalized ts_rank_cd; below it a chunk is not evidence.
     # Calibrated per embedding model: re-check it when spring.ai.openai.embedding.model changes.

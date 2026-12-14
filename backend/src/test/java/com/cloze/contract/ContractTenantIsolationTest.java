@@ -24,7 +24,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static com.cloze.security.BearerAuth.bearer;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -63,7 +63,7 @@ class ContractTenantIsolationTest {
 
     @Test
     void listReturnsOnlyOwnOrganizationContracts() {
-        MvcTestResult res = mvc.get().uri("/api/contracts").with(httpBasic(alice, PASSWORD)).exchange();
+        MvcTestResult res = mvc.get().uri("/api/contracts").with(bearer(alice, PASSWORD)).exchange();
 
         assertThat(res).hasStatusOk();
         assertThat(res).bodyJson().extractingPath("$[*].id").asArray().containsExactly(aliceContract.toString());
@@ -71,36 +71,36 @@ class ContractTenantIsolationTest {
 
     @Test
     void ownContractAndChunksAreReadable() {
-        assertThat(mvc.get().uri("/api/contracts/{id}", aliceContract).with(httpBasic(alice, PASSWORD)))
+        assertThat(mvc.get().uri("/api/contracts/{id}", aliceContract).with(bearer(alice, PASSWORD)))
                 .hasStatusOk()
                 .bodyJson().extractingPath("$.status").isEqualTo("UPLOADED");
-        assertThat(mvc.get().uri("/api/contracts/{id}/chunks", aliceContract).with(httpBasic(alice, PASSWORD)))
+        assertThat(mvc.get().uri("/api/contracts/{id}/chunks", aliceContract).with(bearer(alice, PASSWORD)))
                 .hasStatusOk()
                 .bodyJson().extractingPath("$.content[0].content").isEqualTo("Clause de confidentialité A");
     }
 
     @Test
     void otherOrganizationContractIsNotFound() {
-        assertProblem(mvc.get().uri("/api/contracts/{id}", bobContract).with(httpBasic(alice, PASSWORD)).exchange(),
+        assertProblem(mvc.get().uri("/api/contracts/{id}", bobContract).with(bearer(alice, PASSWORD)).exchange(),
                 HttpStatus.NOT_FOUND);
     }
 
     @Test
     void otherOrganizationChunksAreNotFound() {
-        assertProblem(mvc.get().uri("/api/contracts/{id}/chunks", bobContract).with(httpBasic(alice, PASSWORD)).exchange(),
+        assertProblem(mvc.get().uri("/api/contracts/{id}/chunks", bobContract).with(bearer(alice, PASSWORD)).exchange(),
                 HttpStatus.NOT_FOUND);
     }
 
     @Test
     void otherOrganizationContractCannotBeDeleted() {
-        assertProblem(mvc.delete().uri("/api/contracts/{id}", bobContract).with(httpBasic(alice, PASSWORD)).exchange(),
+        assertProblem(mvc.delete().uri("/api/contracts/{id}", bobContract).with(bearer(alice, PASSWORD)).exchange(),
                 HttpStatus.NOT_FOUND);
         assertThat(count("contracts", bobContract)).isEqualTo(1);
     }
 
     @Test
     void ownContractIsDeletedWithItsChunks() {
-        assertThat(mvc.delete().uri("/api/contracts/{id}", aliceContract).with(httpBasic(alice, PASSWORD)))
+        assertThat(mvc.delete().uri("/api/contracts/{id}", aliceContract).with(bearer(alice, PASSWORD)))
                 .hasStatus(HttpStatus.NO_CONTENT);
         assertThat(count("contracts", aliceContract)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from contract_chunks where contract_id = ?", Integer.class, aliceContract)).isZero();
@@ -112,13 +112,13 @@ class ContractTenantIsolationTest {
     }
 
     @Test
-    void wrongPasswordIsUnauthorized() {
-        assertProblem(mvc.get().uri("/api/contracts").with(httpBasic(alice, "wrong")).exchange(), HttpStatus.UNAUTHORIZED);
+    void invalidTokenIsUnauthorized() {
+        assertProblem(mvc.get().uri("/api/contracts").header("Authorization", "Bearer not-a-jwt").exchange(), HttpStatus.UNAUTHORIZED);
     }
 
     @Test
     void malformedIdIsBadRequest() {
-        assertProblem(mvc.get().uri("/api/contracts/not-a-uuid").with(httpBasic(alice, PASSWORD)).exchange(),
+        assertProblem(mvc.get().uri("/api/contracts/not-a-uuid").with(bearer(alice, PASSWORD)).exchange(),
                 HttpStatus.BAD_REQUEST);
     }
 
