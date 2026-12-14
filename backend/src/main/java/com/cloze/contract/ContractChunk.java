@@ -16,6 +16,8 @@ public class ContractChunk {
     private UUID contractId;
     private UUID organizationId;
     private int chunkIndex;
+    private Integer pageNumber;
+    private String sectionTitle;
     private String content;
 
     protected ContractChunk() {
@@ -25,5 +27,7 @@ public class ContractChunk {
     public UUID getContractId() { return contractId; }
     public UUID getOrganizationId() { return organizationId; }
     public int getChunkIndex() { return chunkIndex; }
+    public Integer getPageNumber() { return pageNumber; }
+    public String getSectionTitle() { return sectionTitle; }
     public String getContent() { return content; }
 }

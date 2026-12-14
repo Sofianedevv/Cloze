@@ -1,0 +1,250 @@
+package com.cloze.contract;
+
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.web.client.RestClient;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+
+/** Upload -> async ingestion -> chunks and embeddings in Postgres -> paged chunks, with the real parsers and database. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "spring.servlet.multipart.max-file-size=1MB")
+@AutoConfigureMockMvc
+@Testcontainers
+@Import(DeterministicEmbeddingModel.class)
+class ContractIngestionTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer(
+            DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
+
+    private static final String PASSWORD = "s3cret-pass";
+
+    @Autowired MockMvcTester mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PasswordEncoder encoder;
+    @LocalServerPort int port;
+
+    // fresh tenants per test: no cleanup, no ordering between tests
+    UUID aliceOrg;
+    String alice;
+    String bob;
+
+    @BeforeEach
+    void seed() {
+        aliceOrg = org("Org A");
+        UUID bobOrg = org("Org B");
+        alice = user(aliceOrg, "alice");
+        bob = user(bobOrg, "bob");
+    }
+
+    @Test
+    void pdfIsIndexedPerPageWithSectionsAndEmbeddings() {
+        byte[] pdf = ContractFiles.pdf(
+                new ContractFiles.Page("Article 1 - Objet", List.of("Le present contrat a pour objet la vente du bien.")),
+                new ContractFiles.Page(null, List.of("Le bien est livre en l'etat.")),
+                new ContractFiles.Page("Article 2 - Prix", List.of("Le prix est de 1000 euros.")));
+
+        MvcTestResult upload = upload(alice, "contrat-vente.pdf", pdf);
+
+        assertThat(upload).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(upload).bodyJson().extractingPath("$.status").isEqualTo("UPLOADED");
+        assertThat(upload).bodyJson().extractingPath("$.title").isEqualTo("contrat-vente");
+        UUID id = id(upload);
+        assertThat(upload.getResponse().getHeader("Location")).isEqualTo("/api/contracts/" + id);
+        assertThat(jdbc.queryForObject("select organization_id from contracts where id = ?", UUID.class, id)).isEqualTo(aliceOrg);
+
+        awaitStatus(id, "READY");
+
+        MvcTestResult chunks = chunks(alice, id, "");
+        assertThat(chunks).hasStatusOk();
+        assertThat(chunks).bodyJson().extractingPath("$.content[*].pageNumber").asArray().containsExactly(1, 2, 3);
+        assertThat(chunks).bodyJson().extractingPath("$.content[*].sectionTitle").asArray()
+                .containsExactly("Article 1 - Objet", "Article 1 - Objet", "Article 2 - Prix");
+        assertThat(chunks).bodyJson().extractingPath("$.content[2].content").asString().contains("Le prix est de 1000 euros.");
+        assertThat(jdbc.queryForList("select vector_dims(embedding) from contract_chunks where contract_id = ?", Integer.class, id))
+                .hasSize(3).containsOnly(1536);
+    }
+
+    @Test
+    void docxSectionsAreSplitWithOverlapAndPaged() {
+        byte[] docx = ContractFiles.docx(
+                "Article 1 - Obligations", ContractFiles.sentences("Obligation", 120),
+                "Article 2 - Resiliation", "Chaque partie peut resilier avec un preavis de trois mois.");
+
+        UUID id = id(upload(alice, "contrat.docx", docx));
+        awaitStatus(id, "READY");
+
+        List<ChunkRow> rows = jdbc.query("""
+                        select chunk_index, page_number, section_title, content from contract_chunks
+                        where contract_id = ? order by chunk_index""",
+                (rs, i) -> new ChunkRow(rs.getInt(1), (Integer) rs.getObject(2), rs.getString(3), rs.getString(4)), id);
+        assertThat(rows.size()).isGreaterThanOrEqualTo(3);
+        assertThat(rows).extracting(ChunkRow::pageNumber).containsOnlyNulls();
+        assertThat(rows.getLast().sectionTitle()).isEqualTo("Article 2 - Resiliation");
+        // the long first section spans several chunks, and each one repeats the end of the previous one
+        assertThat(rows.get(0).sectionTitle()).isEqualTo(rows.get(1).sectionTitle()).isEqualTo("Article 1 - Obligations");
+        String secondStart = rows.get(1).content().substring(0, 40);
+        assertThat(rows.get(0).content()).contains(secondStart);
+
+        MvcTestResult page = chunks(alice, id, "?page=1&size=1");
+        assertThat(page).hasStatusOk();
+        assertThat(page).bodyJson().extractingPath("$.content[0].chunkIndex").isEqualTo(1);
+        assertThat(page).bodyJson().extractingPath("$.page.totalElements").isEqualTo(rows.size());
+        assertThat(page).bodyJson().extractingPath("$.page.totalPages").isEqualTo(rows.size());
+    }
+
+    @Test
+    void otherOrganizationCannotSeeUploadedContractOrItsChunks() {
+        UUID id = id(upload(alice, "contrat.pdf", ContractFiles.pdf(new ContractFiles.Page(null, List.of("Clause.")))));
+        awaitStatus(id, "READY");
+
+        assertProblem(mvc.get().uri("/api/contracts/{id}", id).with(httpBasic(bob, PASSWORD)).exchange(), HttpStatus.NOT_FOUND);
+        assertProblem(chunks(bob, id, ""), HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void unreadableFileEndsFailedWithReason() {
+        UUID id = id(upload(alice, "casse.pdf", "%PDF-1.7 truncated".getBytes()));
+
+        awaitStatus(id, "FAILED");
+        assertThat(contract(alice, id)).bodyJson().extractingPath("$.failureReason").asString().contains("PDF cannot be read");
+        assertThat(chunkCount(id)).isZero();
+    }
+
+    @Test
+    void documentWithoutTextEndsFailed() {
+        UUID id = id(upload(alice, "scan.pdf", ContractFiles.pdf(new ContractFiles.Page(null, List.of()))));
+
+        awaitStatus(id, "FAILED");
+        assertThat(contract(alice, id)).bodyJson().extractingPath("$.failureReason").asString().contains("No text found");
+    }
+
+    @Test
+    void embeddingProviderErrorEndsFailedWithoutPartialChunks() {
+        byte[] pdf = ContractFiles.pdf(
+                new ContractFiles.Page(null, List.of("Premiere page correcte.")),
+                new ContractFiles.Page(null, List.of(DeterministicEmbeddingModel.PROVIDER_FAILURE)));
+
+        UUID id = id(upload(alice, "contrat.pdf", pdf));
+
+        awaitStatus(id, "FAILED");
+        assertThat(contract(alice, id)).bodyJson().extractingPath("$.failureReason").asString().contains("embedding provider");
+        assertThat(chunkCount(id)).isZero();
+    }
+
+    @Test
+    void unsupportedTypeIsRejectedWithoutCreatingContract() {
+        assertProblem(upload(alice, "notes.txt", "hello".getBytes()), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        assertProblem(upload(alice, "faux.pdf", ContractFiles.docx("Titre", "Corps")), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        assertProblem(upload(alice, "vide.pdf", new byte[0]), HttpStatus.BAD_REQUEST);
+        assertThat(jdbc.queryForObject("select count(*) from contracts where organization_id = ?", Integer.class, aliceOrg)).isZero();
+    }
+
+    @Test
+    void oversizedFileIsRejectedByTheServer() {
+        var form = new LinkedMultiValueMap<String, Object>();
+        form.add("file", new ByteArrayResource(new byte[1_200_000]) {
+            @Override
+            public String getFilename() {
+                return "gros.pdf";
+            }
+        });
+
+        HttpStatusCode status = RestClient.create("http://localhost:" + port).post().uri("/api/contracts")
+                .headers(h -> h.setBasicAuth(alice, PASSWORD))
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form)
+                .exchange((req, res) -> res.getStatusCode());
+
+        assertThat(status).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+    }
+
+    @Test
+    void invalidPageParametersAreBadRequest() {
+        UUID id = id(upload(alice, "contrat.pdf", ContractFiles.pdf(new ContractFiles.Page(null, List.of("Clause.")))));
+
+        assertProblem(chunks(alice, id, "?size=101"), HttpStatus.BAD_REQUEST);
+        assertProblem(chunks(alice, id, "?page=-1"), HttpStatus.BAD_REQUEST);
+    }
+
+    record ChunkRow(int index, Integer pageNumber, String sectionTitle, String content) {
+    }
+
+    private MvcTestResult upload(String email, String fileName, byte[] bytes) {
+        return mvc.post().uri("/api/contracts").multipart()
+                .file(new MockMultipartFile("file", fileName, MediaType.APPLICATION_OCTET_STREAM_VALUE, bytes))
+                .with(httpBasic(email, PASSWORD)).exchange();
+    }
+
+    private MvcTestResult contract(String email, UUID id) {
+        return mvc.get().uri("/api/contracts/{id}", id).with(httpBasic(email, PASSWORD)).exchange();
+    }
+
+    private MvcTestResult chunks(String email, UUID id, String query) {
+        return mvc.get().uri("/api/contracts/" + id + "/chunks" + query).with(httpBasic(email, PASSWORD)).exchange();
+    }
+
+    private void awaitStatus(UUID id, String expected) {
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            String status = JsonPath.read(contract(alice, id).getResponse().getContentAsString(), "$.status");
+            return status.equals("READY") || status.equals("FAILED");
+        });
+        assertThat(contract(alice, id)).bodyJson().extractingPath("$.status").isEqualTo(expected);
+    }
+
+    private static UUID id(MvcTestResult res) {
+        try {
+            return UUID.fromString(JsonPath.read(res.getResponse().getContentAsString(), "$.id"));
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private int chunkCount(UUID id) {
+        return jdbc.queryForObject("select count(*) from contract_chunks where contract_id = ?", Integer.class, id);
+    }
+
+    private void assertProblem(MvcTestResult res, HttpStatus status) {
+        assertThat(res).hasStatus(status).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(res).bodyJson().extractingPath("$.status").isEqualTo(status.value());
+    }
+
+    private UUID org(String name) {
+        return jdbc.queryForObject("insert into organizations (name) values (?) returning id", UUID.class, name);
+    }
+
+    private String user(UUID orgId, String name) {
+        String email = name + "-" + UUID.randomUUID() + "@test.local";
+        jdbc.update("insert into users (organization_id, email, password_hash) values (?, ?, ?)", orgId, email, encoder.encode(PASSWORD));
+        return email;
+    }
+}

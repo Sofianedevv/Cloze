@@ -3,6 +3,8 @@ package com.cloze.contract;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -14,6 +16,7 @@ import java.util.UUID;
 public class Contract {
 
     @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
     private UUID organizationId;
     private UUID uploadedBy;
@@ -26,6 +29,16 @@ public class Contract {
     private Instant updatedAt;
 
     protected Contract() {
+    }
+
+    Contract(UUID organizationId, UUID uploadedBy, String title, String fileName) {
+        this.organizationId = organizationId;
+        this.uploadedBy = uploadedBy;
+        this.title = title;
+        this.fileName = fileName;
+        this.status = ContractStatus.UPLOADED;
+        this.createdAt = Instant.now();
+        this.updatedAt = this.createdAt;
     }
 
     public UUID getId() { return id; }

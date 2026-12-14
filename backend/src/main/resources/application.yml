@@ -9,3 +9,22 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+  ai:
+    model:
+      # only embeddings are used for now: the other OpenAI auto-configurations stay off
+      chat: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      embedding:
+        # must match vector(1536) in contract_chunks.embedding
+        model: text-embedding-3-small
+        dimensions: 1536

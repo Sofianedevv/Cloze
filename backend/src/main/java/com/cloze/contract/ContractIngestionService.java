@@ -1,0 +1,93 @@
+package com.cloze.contract;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.embedding.EmbeddingOptions;
+import org.springframework.ai.embedding.TokenCountBatchingStrategy;
+import org.springframework.ai.transformer.splitter.TokenTextSplitter;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+/** Extracts, chunks, embeds and stores a contract off the HTTP thread: UPLOADED -> PROCESSING -> READY | FAILED. */
+@Service
+public class ContractIngestionService {
+
+    private static final Logger log = LoggerFactory.getLogger(ContractIngestionService.class);
+
+    // ~a clause per chunk; the overlap keeps a sentence cut at a chunk boundary whole in one of the two chunks
+    private final TokenTextSplitter splitter = TokenTextSplitter.builder().withChunkSize(500).withChunkOverlap(80).build();
+    private final TokenCountBatchingStrategy batching = new TokenCountBatchingStrategy();
+
+    private final ContractRepository contracts;
+    private final ContractTextExtractor extractor;
+    private final EmbeddingModel embeddingModel;
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
+
+    public ContractIngestionService(ContractRepository contracts, ContractTextExtractor extractor,
+                                    EmbeddingModel embeddingModel, JdbcTemplate jdbc, TransactionTemplate tx) {
+        this.contracts = contracts;
+        this.extractor = extractor;
+        this.embeddingModel = embeddingModel;
+        this.jdbc = jdbc;
+        this.tx = tx;
+    }
+
+    // shortcut: the file lives only in memory until processed, so a restart leaves the contract UPLOADED/PROCESSING
+    // for good; persist the bytes and resume on startup when uploads must survive restarts
+    @Async
+    public void ingest(UUID contractId, UUID organizationId, byte[] bytes, ContractFileType type) {
+        contracts.updateStatus(contractId, organizationId, ContractStatus.PROCESSING, null);
+        try {
+            List<Document> chunks = splitter.apply(extractor.extract(bytes, type));
+            if (chunks.isEmpty()) {
+                throw new IngestionException("No text found in the file: scanned documents (images) are not supported.", null);
+            }
+            List<float[]> embeddings = embed(chunks);
+            tx.executeWithoutResult(status -> {
+                insertChunks(contractId, organizationId, chunks, embeddings);
+                contracts.updateStatus(contractId, organizationId, ContractStatus.READY, null);
+            });
+        } catch (IngestionException e) {
+            log.warn("Ingestion of contract {} failed: {}", contractId, e.getMessage(), e.getCause());
+            fail(contractId, organizationId, e.getMessage());
+        } catch (RuntimeException e) {
+            log.error("Ingestion of contract {} failed", contractId, e);
+            fail(contractId, organizationId, "Internal error while indexing the contract. Upload it again; contact support if it keeps failing.");
+        }
+    }
+
+    private List<float[]> embed(List<Document> chunks) {
+        try {
+            return embeddingModel.embed(chunks, EmbeddingOptions.builder().build(), batching);
+        } catch (RuntimeException e) {
+            throw new IngestionException("The embedding provider returned an error. Upload the contract again later.", e);
+        }
+    }
+
+    private void insertChunks(UUID contractId, UUID organizationId, List<Document> chunks, List<float[]> embeddings) {
+        jdbc.batchUpdate("""
+                        insert into contract_chunks (contract_id, organization_id, chunk_index, page_number, section_title, content, embedding)
+                        values (?, ?, ?, ?, ?, ?, ?::vector)""",
+                IntStream.range(0, chunks.size()).mapToObj(i -> new Object[] {
+                        contractId, organizationId, i,
+                        chunks.get(i).getMetadata().get(ContractTextExtractor.PAGE_NUMBER),
+                        chunks.get(i).getMetadata().get(ContractTextExtractor.SECTION_TITLE),
+                        chunks.get(i).getText().replace("\u0000", ""), // PDFs may contain NUL, rejected by Postgres text
+                        Arrays.toString(embeddings.get(i))
+                }).toList());
+    }
+
+    private void fail(UUID contractId, UUID organizationId, String reason) {
+        contracts.updateStatus(contractId, organizationId, ContractStatus.FAILED, reason);
+    }
+}

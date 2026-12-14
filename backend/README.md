@@ -7,6 +7,7 @@ Justifications des choix : `../docs/decisions.md`. Ce fichier décrit seulement 
 ## Packages (`com.cloze`)
 
 - `contract` : entités `Contract`, `ContractChunk`, enum `ContractStatus`, repositories, `ContractController` et DTO `ContractResponse` / `ChunkResponse`.
+  Ingestion : `ContractFileType` (extension + signature), `ContractTextExtractor` (PDF par page + signets, DOCX par section), `ContractIngestionService` (`@Async` : découpage, embeddings, écriture SQL), `IngestionException` (message montrable à l'utilisateur).
 - `security` : `SecurityConfig` (HTTP Basic stateless, CSRF désactivé, tout authentifié) et le principal `AuthenticatedUser`.
 - `user` : entité `User` + `UserRepository.findByEmailIgnoreCase` (utilisé par le `UserDetailsService`).
 - `organization` : entité `Organization` seule (pas de repository).
@@ -32,7 +33,7 @@ Justifications des choix : `../docs/decisions.md`. Ce fichier décrit seulement 
 
 - Extension `vector`. Clés `uuid` (`gen_random_uuid()`), dates `timestamptz`.
 - `organizations`, `users` (email unique), `contracts` (status `UPLOADED|PROCESSING|READY|FAILED`, `failure_reason`).
-- `contract_chunks` : `chunk_index` unique par contrat, `embedding vector(1536)` (text-embedding-3-small) avec index HNSW `vector_cosine_ops`, `content_tsv` généré `to_tsvector('simple', content)` avec index GIN.
+- `contract_chunks` (V1 + V2) : `chunk_index` unique par contrat, `page_number` (null pour DOCX), `section_title` (null sans titres/signets), `embedding vector(1536)` (text-embedding-3-small) avec index HNSW `vector_cosine_ops`, `content_tsv` généré `to_tsvector('simple', content)` avec index GIN.
 - `analysis_runs` : modèle, tokens, latence, coût estimé par analyse.
 - `risk_rules` : règles par organisation, `UNIQUE (organization_id, code)`, sévérité `LOW|MEDIUM|HIGH|CRITICAL`.
 - Changer de modèle d'embedding = nouvelle migration, ne jamais modifier V1.
@@ -45,20 +46,24 @@ docker compose up -d      # à la racine du repo : pgvector/pgvector:pg17 sur 54
 ./mvnw verify             # nécessite Docker
 ```
 
-Les tests (`ContractTenantIsolationTest`) démarrent leur propre `pgvector/pgvector:pg17` via Testcontainers (`@ServiceConnection`), sans dépendre du compose. Données seedées en JDBC, tenants neufs à chaque test.
+Variable requise au démarrage : `OPENAI_API_KEY` (embeddings `text-embedding-3-small`, 1536 dimensions).
+
+Les tests (`ContractTenantIsolationTest`, `ContractIngestionTest`, `ContractTextExtractorTest`) démarrent leur propre `pgvector/pgvector:pg17` via Testcontainers (`@ServiceConnection`), sans dépendre du compose. Données seedées en JDBC, tenants neufs à chaque test. Le client d'embeddings est remplacé par `DeterministicEmbeddingModel` (`src/test/resources/config/application.yml` coupe l'auto-configuration OpenAI) ; PDF et DOCX de test sont générés en mémoire (`ContractFiles`).
 
 ## Endpoints (HTTP Basic, email + mot de passe)
 
 | Méthode | Chemin | Réponse |
 |---|---|---|
+| POST | `/api/contracts` (multipart `file`, PDF ou DOCX, ≤ 20 MB) | 202 + `Location`, statut `UPLOADED` ; 400 vide, 415 type, 413 taille |
 | GET | `/api/contracts` | contrats de l'organisation, `created_at` décroissant |
-| GET | `/api/contracts/{id}` | `ContractResponse` ou 404 |
-| GET | `/api/contracts/{id}/chunks` | chunks par `chunk_index` ou 404 |
+| GET | `/api/contracts/{id}` | `ContractResponse` (statut `UPLOADED → PROCESSING → READY \| FAILED`, `failureReason`) ou 404 |
+| GET | `/api/contracts/{id}/chunks?page=0&size=20` | page de chunks par `chunk_index` (`size` ≤ 100) ou 404 |
 | DELETE | `/api/contracts/{id}` | 204 (chunks et runs supprimés en cascade) ou 404 |
 
 ## Raccourcis connus
 
 - HTTP Basic sur la table `users` en attendant JWT (écran de login Angular).
 - `embedding` et `content_tsv` ne sont pas mappés en JPA : écrits et interrogés en SQL.
-- Pas d'upload ni d'ingestion (découpage, embeddings) : les contrats n'existent que par insertion SQL.
-- Spring AI n'est pas encore une dépendance (`pom.xml`).
+- Fichier uploadé gardé en mémoire seulement : un redémarrage pendant l'ingestion laisse le contrat `UPLOADED`/`PROCESSING`.
+- Section d'une page PDF = dernier signet qui commence sur cette page (le texte au-dessus de ce titre est rattaché à la nouvelle section).
+- Pas d'OCR : un PDF scanné finit `FAILED` (« No text found »).

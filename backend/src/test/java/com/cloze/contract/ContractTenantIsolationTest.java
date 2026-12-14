@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -27,6 +28,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
+@Import(DeterministicEmbeddingModel.class)
 class ContractTenantIsolationTest {
 
     @Container
@@ -73,7 +75,7 @@ class ContractTenantIsolationTest {
                 .bodyJson().extractingPath("$.status").isEqualTo("UPLOADED");
         assertThat(mvc.get().uri("/api/contracts/{id}/chunks", aliceContract).with(httpBasic(alice, PASSWORD)))
                 .hasStatusOk()
-                .bodyJson().extractingPath("$[0].content").isEqualTo("Clause de confidentialité A");
+                .bodyJson().extractingPath("$.content[0].content").isEqualTo("Clause de confidentialité A");
     }
 
     @Test

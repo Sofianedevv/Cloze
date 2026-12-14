@@ -1,17 +1,29 @@
 package com.cloze.contract;
 
 import com.cloze.security.AuthenticatedUser;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,12 +32,36 @@ import java.util.UUID;
 @RequestMapping("/api/contracts")
 public class ContractController {
 
+    private static final int MAX_FILE_NAME = 300;
+
     private final ContractRepository contracts;
     private final ContractChunkRepository chunks;
+    private final ContractIngestionService ingestion;
 
-    public ContractController(ContractRepository contracts, ContractChunkRepository chunks) {
+    public ContractController(ContractRepository contracts, ContractChunkRepository chunks, ContractIngestionService ingestion) {
         this.contracts = contracts;
         this.chunks = chunks;
+        this.ingestion = ingestion;
+    }
+
+    /** Size limit: spring.servlet.multipart.max-file-size (413 before reaching here). Processing continues asynchronously. */
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ResponseEntity<ContractResponse> upload(@RequestParam MultipartFile file,
+                                            @AuthenticationPrincipal AuthenticatedUser user) throws IOException {
+        String fileName = StringUtils.getFilename(StringUtils.cleanPath(String.valueOf(file.getOriginalFilename())));
+        if (file.isEmpty() || !StringUtils.hasText(fileName) || fileName.length() > MAX_FILE_NAME) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A non-empty file whose name has at most " + MAX_FILE_NAME + " characters is required");
+        }
+        byte[] bytes = file.getBytes();
+        ContractFileType type = ContractFileType.detect(fileName, bytes).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Only PDF and DOCX files are accepted"));
+        Contract contract = contracts.save(new Contract(user.organizationId(), user.id(),
+                StringUtils.stripFilenameExtension(fileName), fileName));
+        ingestion.ingest(contract.getId(), user.organizationId(), bytes, type);
+        return ResponseEntity.accepted()
+                .location(URI.create("/api/contracts/" + contract.getId()))
+                .body(ContractResponse.from(contract));
     }
 
     @GetMapping
@@ -34,6 +70,7 @@ public class ContractController {
                 .map(ContractResponse::from).toList();
     }
 
+    /** Status endpoint: status and failureReason tell the client when ingestion is done. */
     @GetMapping("/{id}")
     ContractResponse get(@PathVariable UUID id, @AuthenticationPrincipal AuthenticatedUser user) {
         return contracts.findByIdAndOrganizationId(id, user.organizationId())
@@ -43,12 +80,15 @@ public class ContractController {
 
     @GetMapping("/{id}/chunks")
     @Transactional(readOnly = true)
-    List<ChunkResponse> chunks(@PathVariable UUID id, @AuthenticationPrincipal AuthenticatedUser user) {
+    PagedModel<ChunkResponse> chunks(@PathVariable UUID id,
+                                     @RequestParam(defaultValue = "0") @Min(0) int page,
+                                     @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+                                     @AuthenticationPrincipal AuthenticatedUser user) {
         if (!contracts.existsByIdAndOrganizationId(id, user.organizationId())) {
             throw notFound();
         }
-        return chunks.findAllByContractIdAndOrganizationIdOrderByChunkIndex(id, user.organizationId()).stream()
-                .map(ChunkResponse::from).toList();
+        return new PagedModel<>(chunks.findByContractIdAndOrganizationId(id, user.organizationId(),
+                PageRequest.of(page, size, Sort.by("chunkIndex"))).map(ChunkResponse::from));
     }
 
     @DeleteMapping("/{id}")

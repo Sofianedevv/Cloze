@@ -12,3 +12,10 @@ Une ligne par décision : date — décision — raison.
 - 2026-12-14 — Erreurs 401/403 des filtres Security renvoyées vers `ApiExceptionHandler` — un seul endroit produit les `ProblemDetail`.
 - 2026-12-14 — `embedding vector(1536)` (text-embedding-3-small), index HNSW `vector_cosine_ops` ; `content_tsv` généré avec la config `simple` + index GIN — à changer par migration si le modèle ou la langue changent.
 - 2026-12-14 — `embedding` et `content_tsv` non mappés en JPA — écrits et interrogés en SQL natif à l'ingestion/recherche.
+- 2026-12-14 — Spring AI 2.1.0 (BOM), starter OpenAI avec seul l'embedding actif (`spring.ai.model.*: none` pour le reste) — ligne compatible Spring Boot 4.2 ; pas de clé ni de modèle inutilisés au démarrage.
+- 2026-12-14 — Ingestion en `@Async` sur l'executor Spring Boot par défaut, fichier gardé en mémoire jusqu'au traitement — le thread HTTP répond 202 tout de suite ; un redémarrage pendant le traitement laisse le contrat bloqué (à reprendre si besoin en persistant le fichier).
+- 2026-12-14 — Type de fichier validé par extension + signature (`%PDF-`, `PK\3\4`), pas par le Content-Type client ; taille limitée par `spring.servlet.multipart.max-file-size` (413) — le client ne décide pas de ce qui est parsé.
+- 2026-12-14 — PDF : `PagePdfDocumentReader` (un document par page) + titre de section tiré des signets PDF ; DOCX : Apache POI, une section par paragraphe de style titre — numéro de page exact par chunk, sections quand le document les fournit.
+- 2026-12-14 — Découpage `TokenTextSplitter` 500 tokens, chevauchement 80, par page/section (un chunk ne traverse jamais deux pages) ; embeddings par lots `TokenCountBatchingStrategy` — clause ≈ chunk, limites d'entrée du fournisseur respectées.
+- 2026-12-14 — Chunks + statut `READY` écrits dans une seule transaction ; toute erreur → `FAILED` avec un message destiné à l'utilisateur, détail technique seulement dans les logs — pas de contrat à moitié indexé.
+- 2026-12-14 — `GET /api/contracts/{id}/chunks` paginé (`PagedModel`, `size` ≤ 100, tri fixe `chunkIndex`) — réponse bornée, pas de tri arbitraire côté client.
