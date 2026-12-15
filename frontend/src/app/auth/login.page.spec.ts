@@ -54,11 +54,11 @@ describe('LoginPage', () => {
 
     backend
       .expectOne('/api/auth/login')
-      .flush({ status: 401, detail: 'Invalid email or password' }, { status: 401, statusText: 'Unauthorized' });
+      .flush({ status: 401, detail: 'E-mail ou mot de passe incorrect.' }, { status: 401, statusText: 'Unauthorized' });
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
 
-    expect(el.querySelector('#login-error[role=alert]')?.textContent).toContain('Invalid email or password');
+    expect(el.querySelector('#login-error[role=alert]')?.textContent).toContain('E-mail ou mot de passe incorrect.');
     expect(el.querySelector('input[name=password]')?.getAttribute('aria-invalid')).toBe('true');
     expect(el.querySelector('input[name=password]')?.getAttribute('aria-describedby')).toBe('login-error');
     expect(fixture.componentInstance.busy()).toBe(false);

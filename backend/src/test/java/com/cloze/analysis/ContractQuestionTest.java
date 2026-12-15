@@ -199,7 +199,7 @@ class ContractQuestionTest {
         List<Event> events = ask(alice, aliceContract, NOTICE_QUESTION + " " + ScriptedChatModel.PROVIDER_FAILURE);
 
         assertThat(events).extracting(Event::name).containsExactly("status", "citations", "status", "token", "error");
-        assertThat(JsonPath.<String>read(events.getLast().data(), "$.detail")).contains("language model provider")
+        assertThat(JsonPath.<String>read(events.getLast().data(), "$.detail")).contains("fournisseur du modèle de langage")
                 .doesNotContain("503");
         assertThat(runCount(aliceContract)).isZero();
     }
@@ -209,7 +209,7 @@ class ContractQuestionTest {
         List<Event> events = ask(alice, aliceContract, NOTICE_QUESTION + " " + DeterministicEmbeddingModel.PROVIDER_FAILURE);
 
         assertThat(events).extracting(Event::name).containsExactly("status", "error");
-        assertThat(JsonPath.<String>read(events.getLast().data(), "$.detail")).contains("embedding provider");
+        assertThat(JsonPath.<String>read(events.getLast().data(), "$.detail")).contains("service de recherche dans le contrat");
     }
 
     private List<Event> ask(String email, UUID contractId, String question) {

@@ -87,10 +87,10 @@ describe('ContractsPage', () => {
     fixture.componentInstance.onDrop(drop(new File(['x'], 'notes.txt')));
     backend
       .expectOne('/api/contracts')
-      .flush({ status: 415, detail: 'Only PDF and DOCX files are accepted' }, { status: 415, statusText: 'Unsupported Media Type' });
+      .flush({ status: 415, detail: 'Seuls les fichiers PDF et DOCX sont acceptés.' }, { status: 415, statusText: 'Unsupported Media Type' });
     fixture.detectChanges();
 
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('Only PDF and DOCX files are accepted');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Seuls les fichiers PDF et DOCX sont acceptés.');
     expect(fixture.componentInstance.uploading()).toBeNull();
   });
 
@@ -140,10 +140,10 @@ describe('ContractsPage', () => {
     it('keeps the row and shows the error when the deletion fails', () => {
       askToDelete('Contrat a');
       button('Supprimer').click();
-      backend.expectOne('/api/contracts/a').flush({ status: 500, detail: 'Unexpected error' }, { status: 500, statusText: 'Server Error' });
+      backend.expectOne('/api/contracts/a').flush({ status: 500, detail: 'Erreur inattendue.' }, { status: 500, statusText: 'Server Error' });
       fixture.detectChanges();
 
-      expect(el.querySelector('[role=alert]')?.textContent).toContain('Unexpected error');
+      expect(el.querySelector('[role=alert]')?.textContent).toContain('Erreur inattendue.');
       expect(titles()).toEqual(['Contrat a', 'Contrat b']);
       expect(button('Supprimer').disabled).toBe(false);
     });
@@ -151,7 +151,7 @@ describe('ContractsPage', () => {
     it('drops the row of a contract already deleted elsewhere', () => {
       askToDelete('Contrat b');
       button('Supprimer').click();
-      backend.expectOne('/api/contracts/b').flush({ status: 404, detail: 'Contract not found' }, { status: 404, statusText: 'Not Found' });
+      backend.expectOne('/api/contracts/b').flush({ status: 404, detail: 'Contrat introuvable.' }, { status: 404, statusText: 'Not Found' });
       fixture.detectChanges();
 
       expect(titles()).toEqual(['Contrat a']);

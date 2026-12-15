@@ -76,7 +76,7 @@ class AuthTest {
     void wrongPasswordAndUnknownEmailGetTheSame401() {
         for (MvcTestResult res : new MvcTestResult[] {login(email, "wrong-pass"), login("nobody@test.local", PASSWORD)}) {
             assertProblem(res, HttpStatus.UNAUTHORIZED);
-            assertThat(res).bodyJson().extractingPath("$.detail").isEqualTo("Invalid email or password");
+            assertThat(res).bodyJson().extractingPath("$.detail").isEqualTo("E-mail ou mot de passe incorrect.");
         }
     }
 
@@ -147,7 +147,7 @@ class AuthTest {
         MvcTestResult res = register(email.toUpperCase(), "another-password", orgName);
 
         assertProblem(res, HttpStatus.CONFLICT);
-        assertThat(res).bodyJson().extractingPath("$.detail").isEqualTo("An account already exists for this email");
+        assertThat(res).bodyJson().extractingPath("$.detail").isEqualTo("Un compte existe déjà pour cet e-mail.");
         assertThat(jdbc.queryForObject("select count(*) from organizations where name = ?", Integer.class, orgName)).isZero();
         assertThat(login(email, PASSWORD)).hasStatusOk();
     }

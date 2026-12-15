@@ -34,7 +34,7 @@ public class OrganizationQuota {
                 Integer.class, organizationId, properties.orgRequestsPerHour()).isEmpty();
         if (!counted) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Your organization has reached its hourly limit of uploads, questions and analyses. Try again next hour.");
+                    "Votre organisation a atteint sa limite horaire d’imports, de questions et d’analyses. Réessayez à l’heure suivante.");
         }
     }
 }

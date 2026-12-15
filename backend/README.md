@@ -171,7 +171,7 @@ Toutes en `ProblemDetail` (`Content-Type: application/problem+json`), par exempl
 
 ```json
 { "type": "about:blank", "title": "Bad Gateway", "status": 502,
-  "detail": "The language model did not return a valid analysis after 3 attempts. Try again later.",
+  "detail": "Le modèle de langage n’a pas produit d’analyse valide après 3 tentatives. Réessayez plus tard.",
   "instance": "/api/contracts/8f0c2a4e-6b1d-4c3e-9a57-0d2f1e3b4c5d/analysis" }
 ```
 
@@ -182,9 +182,9 @@ Toutes en `ProblemDetail` (`Content-Type: application/problem+json`), par exempl
 | 404 | contrat absent ou d'une autre organisation (même réponse) | non |
 | 409 | contrat pas encore `READY` (`UPLOADED`, `PROCESSING` ou `FAILED` : relire `GET /api/contracts/{id}`) | non |
 | 429 | quota de l'organisation atteint : 60 requêtes (questions + analyses) par heure civile, compteur remis à zéro à l'heure pile ; pas d'en-tête `Retry-After` | non |
-| 502 (`analysis`) | `detail` « … did not return a valid analysis after N attempts … » : sortie toujours invalide, run enregistré `INVALID_OUTPUT` avec les tokens de toutes les tentatives | oui |
-| 502 (`analysis`) | `detail` « The language model provider returned an error … » : panne du fournisseur ; à la 1ʳᵉ tentative aucun run, ensuite run `PROVIDER_ERROR` avec les tokens des tentatives déjà répondues (`attempts` compte l'appel en panne) | oui |
-| 500 | erreur inattendue (par exemple base indisponible), `detail` « Unexpected error », aucun run enregistré | oui |
+| 502 (`analysis`) | `detail` « … n’a pas produit d’analyse valide après N tentatives … » : sortie toujours invalide, run enregistré `INVALID_OUTPUT` avec les tokens de toutes les tentatives | oui |
+| 502 (`analysis`) | `detail` « Le fournisseur du modèle de langage a renvoyé une erreur … » : panne du fournisseur ; à la 1ʳᵉ tentative aucun run, ensuite run `PROVIDER_ERROR` avec les tokens des tentatives déjà répondues (`attempts` compte l'appel en panne) | oui |
+| 500 | erreur inattendue (par exemple base indisponible), `detail` « Erreur inattendue. », aucun run enregistré | oui |
 
 Le quota est pris après les contrôles 404/409 et avant tout appel IA. Côté `ask/stream`, il est aussi consommé quand le garde-fou refuse sans appeler le modèle (`refusal` + `done` sans `runId`). Une fois le flux ouvert (HTTP 200), une panne du fournisseur d'embeddings ou de chat arrive dans un événement SSE `error` (`{"detail": "..."}`), pas en 502.
 
@@ -194,7 +194,7 @@ Le quota est pris après les contrôles 404/409 et avant tout appel IA. Côté `
 - `embedding` et `content_tsv` ne sont pas mappés en JPA : écrits et interrogés en SQL.
 - Fichier uploadé gardé en mémoire seulement : un redémarrage pendant l'ingestion laisse le contrat `UPLOADED`/`PROCESSING`.
 - Section d'une page PDF = dernier signet qui commence sur cette page (le texte au-dessus de ce titre est rattaché à la nouvelle section).
-- Pas d'OCR : un PDF scanné finit `FAILED` (« No text found »).
+- Pas d'OCR : un PDF scanné finit `FAILED` (« Aucun texte trouvé dans le fichier … »).
 - Analyse complète : tout le contrat part dans un seul prompt (pas de découpage pour les très longs contrats) et le thread HTTP attend le modèle.
 - Aucune règle de risque n'est créée par défaut ni par API : sans ligne `risk_rules`, `risks` est toujours vide.
 - Fenêtres de quota passées jamais purgées (`organization_llm_usage`).

@@ -37,7 +37,7 @@ public class RiskRuleController {
     static final int MAX_RULES = 50;
 
     public record CreateRiskRuleRequest(
-            @NotBlank @Pattern(regexp = "[A-Z][A-Z0-9_]{1,49}", message = "must be 2 to 50 capital letters, digits or _, starting with a letter")
+            @NotBlank @Pattern(regexp = "[A-Z][A-Z0-9_]{1,49}")
             String code,
             @NotBlank @Size(max = 200) String title,
             @NotBlank @Size(max = 2000) String description,
@@ -72,7 +72,7 @@ public class RiskRuleController {
     ResponseEntity<RiskRuleResponse> create(@Valid @RequestBody CreateRiskRuleRequest request,
                                             @AuthenticationPrincipal AuthenticatedUser user) {
         if (rules.countByOrganizationId(user.organizationId()) >= MAX_RULES) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "An organization can have at most " + MAX_RULES + " risk rules");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Une organisation ne peut pas avoir plus de " + MAX_RULES + " règles de risque.");
         }
         RiskRule saved;
         try {
@@ -80,7 +80,7 @@ public class RiskRuleController {
                     request.description().strip(), request.severity()));
         } catch (DataIntegrityViolationException e) {
             // UNIQUE (organization_id, code): the only constraint a valid request can break
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "A risk rule with this code already exists");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Une règle de risque avec ce code existe déjà.");
         }
         return ResponseEntity.created(URI.create("/api/risk-rules/" + saved.getId())).body(RiskRuleResponse.from(saved));
     }
@@ -104,6 +104,6 @@ public class RiskRuleController {
     }
 
     private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Risk rule not found");
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Règle de risque introuvable.");
     }
 }

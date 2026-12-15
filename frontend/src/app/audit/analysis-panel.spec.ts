@@ -147,10 +147,10 @@ describe('AnalysisPanel', () => {
     (el.querySelector('.panel-actions button') as HTMLButtonElement).click();
     backend
       .expectOne('/api/contracts/c1/analysis')
-      .flush({ status: 502, detail: 'The language model did not return a valid analysis after 3 attempts. Try again later.' }, { status: 502, statusText: 'Bad Gateway' });
+      .flush({ status: 502, detail: 'Le modèle de langage n’a pas produit d’analyse valide après 3 tentatives. Réessayez plus tard.' }, { status: 502, statusText: 'Bad Gateway' });
     fixture.detectChanges();
 
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('did not return a valid analysis');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('n’a pas produit d’analyse valide');
     expect(fixture.componentInstance.running()).toBe(false);
   });
 
@@ -176,10 +176,10 @@ describe('AnalysisPanel', () => {
     fixture.detectChanges();
     expect((el.querySelector('.panel-actions button') as HTMLButtonElement).disabled).toBe(true);
 
-    backend.expectOne('/api/contracts/c1/analysis').flush({ status: 500, detail: 'Unexpected error' }, { status: 500, statusText: 'Server Error' });
+    backend.expectOne('/api/contracts/c1/analysis').flush({ status: 500, detail: 'Erreur inattendue.' }, { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
 
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('Unexpected error');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Erreur inattendue.');
     expect((el.querySelector('.panel-actions button') as HTMLButtonElement).disabled).toBe(false);
   });
 

@@ -89,12 +89,17 @@ class RiskRuleTest {
     @Test
     void aCodeAlreadyUsedInTheOrganizationIs409ButFreeInAnother() {
         assertProblem(create(alice, body("UNLIMITED_LIABILITY")), HttpStatus.CONFLICT);
+        assertThat(create(alice, body("UNLIMITED_LIABILITY"))).bodyJson().extractingPath("$.detail")
+                .isEqualTo("Une règle de risque avec ce code existe déjà.");
         assertThat(create(bob, body("UNLIMITED_LIABILITY"))).hasStatus(HttpStatus.CREATED);
     }
 
     @Test
     void invalidRulesAre400() {
         assertProblem(create(alice, body("lowercase")), HttpStatus.BAD_REQUEST);
+        assertThat(create(alice, body("lowercase"))).bodyJson().extractingPath("$.detail")
+                .isEqualTo("Requête invalide : vérifiez les champs envoyés.");
+        assertThat(create(alice, "{not json")).bodyJson().extractingPath("$.detail").isEqualTo("Le corps de la requête est illisible.");
         assertProblem(create(alice, body("X")), HttpStatus.BAD_REQUEST);
         assertProblem(create(alice, """
                 {"code": "NO_SEVERITY", "title": "Titre", "description": "Description"}"""), HttpStatus.BAD_REQUEST);

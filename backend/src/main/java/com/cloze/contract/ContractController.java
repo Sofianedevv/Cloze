@@ -63,11 +63,11 @@ public class ContractController {
         String fileName = StringUtils.getFilename(StringUtils.cleanPath(String.valueOf(file.getOriginalFilename())));
         if (file.isEmpty() || !StringUtils.hasText(fileName) || fileName.length() > MAX_FILE_NAME) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A non-empty file whose name has at most " + MAX_FILE_NAME + " characters is required");
+                    "Un fichier non vide, dont le nom fait au plus " + MAX_FILE_NAME + " caractères, est requis.");
         }
         byte[] bytes = file.getBytes();
         ContractFileType.detect(fileName, bytes).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Only PDF and DOCX files are accepted"));
+                new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Seuls les fichiers PDF et DOCX sont acceptés."));
         // an upload is parsed, embedded (paid) and stored: it counts against the same hourly quota as questions and analyses
         quota.acquire(user.organizationId());
         // committed before ingestion starts: the async task must see the contract row
@@ -134,6 +134,6 @@ public class ContractController {
     }
 
     private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Contract not found");
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Contrat introuvable.");
     }
 }

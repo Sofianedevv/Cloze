@@ -151,7 +151,7 @@ class ContractIngestionTest {
         UUID id = id(upload(alice, "casse.pdf", "%PDF-1.7 truncated".getBytes()));
 
         awaitStatus(id, "FAILED");
-        assertThat(contract(alice, id)).bodyJson().extractingPath("$.failureReason").asString().contains("PDF cannot be read");
+        assertThat(contract(alice, id)).bodyJson().extractingPath("$.failureReason").asString().contains("Le PDF est illisible");
         assertThat(chunkCount(id)).isZero();
     }
 
@@ -160,7 +160,7 @@ class ContractIngestionTest {
         UUID id = id(upload(alice, "scan.pdf", ContractFiles.pdf(new ContractFiles.Page(null, List.of()))));
 
         awaitStatus(id, "FAILED");
-        assertThat(contract(alice, id)).bodyJson().extractingPath("$.failureReason").asString().contains("No text found");
+        assertThat(contract(alice, id)).bodyJson().extractingPath("$.failureReason").asString().contains("Aucun texte trouvé");
     }
 
     @Test
@@ -172,7 +172,7 @@ class ContractIngestionTest {
         UUID id = id(upload(alice, "contrat.pdf", pdf));
 
         awaitStatus(id, "FAILED");
-        assertThat(contract(alice, id)).bodyJson().extractingPath("$.failureReason").asString().contains("embedding provider");
+        assertThat(contract(alice, id)).bodyJson().extractingPath("$.failureReason").asString().contains("service d’indexation");
         assertThat(chunkCount(id)).isZero();
     }
 
@@ -195,6 +195,11 @@ class ContractIngestionTest {
         assertProblem(upload(alice, "notes.txt", "hello".getBytes()), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
         assertProblem(upload(alice, "faux.pdf", ContractFiles.docx("Titre", "Corps")), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
         assertProblem(upload(alice, "vide.pdf", new byte[0]), HttpStatus.BAD_REQUEST);
+        assertThat(upload(alice, "notes.txt", "hello".getBytes())).bodyJson().extractingPath("$.detail")
+                .isEqualTo("Seuls les fichiers PDF et DOCX sont acceptés.");
+        MvcTestResult noFile = mvc.post().uri("/api/contracts").multipart().param("other", "x").with(bearer(alice, PASSWORD)).exchange();
+        assertProblem(noFile, HttpStatus.BAD_REQUEST);
+        assertThat(noFile).bodyJson().extractingPath("$.detail").isEqualTo("Aucun fichier n’a été envoyé.");
         assertThat(jdbc.queryForObject("select count(*) from contracts where organization_id = ?", Integer.class, aliceOrg)).isZero();
     }
 
@@ -219,13 +224,15 @@ class ContractIngestionTest {
             }
         });
 
-        HttpStatusCode status = RestClient.create("http://localhost:" + port).post().uri("/api/contracts")
+        record Answer(HttpStatusCode status, String body) {}
+        Answer answer = RestClient.create("http://localhost:" + port).post().uri("/api/contracts")
                 .headers(h -> h.setBearerAuth(tokens.login(alice, PASSWORD).token()))
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(form)
-                .exchange((req, res) -> res.getStatusCode());
+                .exchange((req, res) -> new Answer(res.getStatusCode(), res.bodyTo(String.class)));
 
-        assertThat(status).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(answer.status()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(JsonPath.<String>read(answer.body(), "$.detail")).isEqualTo("Fichier trop volumineux : 20 Mo au plus.");
     }
 
     @Test
@@ -234,6 +241,8 @@ class ContractIngestionTest {
 
         assertProblem(chunks(alice, id, "?size=101"), HttpStatus.BAD_REQUEST);
         assertProblem(chunks(alice, id, "?page=-1"), HttpStatus.BAD_REQUEST);
+        assertThat(chunks(alice, id, "?size=101")).bodyJson().extractingPath("$.detail").isEqualTo("Paramètres de requête invalides.");
+        assertThat(chunks(alice, id, "?page=abc")).bodyJson().extractingPath("$.detail").isEqualTo("Paramètre de requête invalide.");
     }
 
     record ChunkRow(int index, Integer pageNumber, String sectionTitle, String content) {

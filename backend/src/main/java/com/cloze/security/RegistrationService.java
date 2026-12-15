@@ -31,7 +31,7 @@ public class RegistrationService {
     /** Creates the organization and its first user, then logs them in. 409 when the email is taken, whatever its case. */
     public IssuedToken register(String email, String password, String organizationName) {
         if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password is too long");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mot de passe trop long.");
         }
         String normalizedEmail = email.strip().toLowerCase(Locale.ROOT);
         // hashed before the insert: a taken email costs the same time as a free one
@@ -45,7 +45,7 @@ public class RegistrationService {
                             select org.id, d.code, d.title, d.description, d.severity from org cross join default_risk_rules d""",
                     organizationName.strip(), normalizedEmail, hash);
         } catch (DuplicateKeyException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account already exists for this email");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Un compte existe déjà pour cet e-mail.");
         }
         return tokens.login(normalizedEmail, password);
     }

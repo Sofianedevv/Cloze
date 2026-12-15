@@ -53,13 +53,13 @@ describe('auth and error interceptors', () => {
     let error: unknown;
     http.get('/api/contracts/x').subscribe({ error: (e) => (error = e) });
     backend.expectOne('/api/contracts/x').flush(
-      { status: 404, title: 'Not Found', detail: 'Contract not found' },
+      { status: 404, title: 'Not Found', detail: 'Contrat introuvable.' },
       { status: 404, statusText: 'Not Found' },
     );
 
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(404);
-    expect((error as ApiError).message).toBe('Contract not found');
+    expect((error as ApiError).message).toBe('Contrat introuvable.');
     expect(auth.isAuthenticated()).toBe(true);
   });
 
@@ -90,9 +90,9 @@ describe('auth and error interceptors', () => {
     const navigate = vi.spyOn(router, 'navigate');
     let error: unknown;
     auth.login('a@b.test', 'bad').subscribe({ error: (e) => (error = e) });
-    backend.expectOne('/api/auth/login').flush({ status: 401, detail: 'Invalid email or password' }, { status: 401, statusText: 'Unauthorized' });
+    backend.expectOne('/api/auth/login').flush({ status: 401, detail: 'E-mail ou mot de passe incorrect.' }, { status: 401, statusText: 'Unauthorized' });
 
-    expect((error as ApiError).message).toBe('Invalid email or password');
+    expect((error as ApiError).message).toBe('E-mail ou mot de passe incorrect.');
     expect(navigate).not.toHaveBeenCalled();
   });
 

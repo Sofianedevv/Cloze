@@ -89,18 +89,18 @@ describe('AskPanel', () => {
 
   it('shows a ProblemDetail refused before the stream', () => {
     const req = ask('Q');
-    req.flush('{"status":409,"detail":"The contract is not indexed yet (status PROCESSING)"}', { status: 409, statusText: 'Conflict' });
+    req.flush('{"status":409,"detail":"Le contrat n’est pas encore indexé : réessayez quand son statut est « Prêt »."}', { status: 409, statusText: 'Conflict' });
     fixture.detectChanges();
 
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('not indexed yet');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('pas encore indexé');
   });
 
   it('shows an error event sent mid-stream', () => {
     const req = ask('Q');
-    req.flush('event:status\ndata:{"stage":"retrieving"}\n\nevent:error\ndata:{"detail":"The language model provider returned an error. Try again later."}\n\n');
+    req.flush('event:status\ndata:{"stage":"retrieving"}\n\nevent:error\ndata:{"detail":"Le fournisseur du modèle de langage a renvoyé une erreur. Réessayez plus tard."}\n\n');
     fixture.detectChanges();
 
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('provider returned an error');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('fournisseur du modèle de langage a renvoyé une erreur');
   });
 
   it('closes the stream when the component is destroyed', () => {

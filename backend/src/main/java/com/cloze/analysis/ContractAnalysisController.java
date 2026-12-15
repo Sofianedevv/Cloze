@@ -21,6 +21,9 @@ import java.util.UUID;
 @RequestMapping("/api/contracts")
 public class ContractAnalysisController {
 
+    /** 409 of analysis and questions while the contract is UPLOADED, PROCESSING or FAILED. */
+    static final String NOT_INDEXED = "Le contrat n’est pas encore indexé : réessayez quand son statut est « Prêt ».";
+
     private final ContractRepository contracts;
     private final OrganizationQuota quota;
     private final ContractAnalysisService analyses;
@@ -48,13 +51,13 @@ public class ContractAnalysisController {
         Contract contract = contracts.findByIdAndOrganizationId(id, user.organizationId())
                 .orElseThrow(ContractAnalysisController::notFound);
         if (contract.getStatus() != ContractStatus.READY) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The contract is not indexed yet (status " + contract.getStatus() + ")");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, NOT_INDEXED);
         }
         quota.acquire(user.organizationId());
         return analyses.analyze(id, user.organizationId());
     }
 
     private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Contract not found");
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Contrat introuvable.");
     }
 }

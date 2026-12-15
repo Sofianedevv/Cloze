@@ -21,7 +21,7 @@ const contract = (status: ContractResponse['status'], fileName = 'bail.pdf'): Co
   title: 'Bail commercial',
   fileName,
   status,
-  failureReason: status === 'FAILED' ? 'No text found in the file' : null,
+  failureReason: status === 'FAILED' ? 'Aucun texte trouvé dans le fichier' : null,
   createdAt: '2026-12-14T10:00:00Z',
   updatedAt: '2026-12-14T10:00:00Z',
 });
@@ -95,7 +95,7 @@ describe('AuditPage', () => {
     backend.expectOne('/api/contracts/c1/file').flush(new Blob(['%PDF-']));
     fixture.detectChanges();
 
-    expect(el.querySelector('.side [role=alert]')?.textContent).toContain('No text found in the file');
+    expect(el.querySelector('.side [role=alert]')?.textContent).toContain('Aucun texte trouvé dans le fichier');
     vi.advanceTimersByTime(10_000);
     backend.expectNone('/api/contracts/c1');
   });
@@ -126,10 +126,10 @@ describe('AuditPage', () => {
 
   it('shows 404 for a contract of another organization', () => {
     start();
-    backend.expectOne('/api/contracts/c1').flush({ status: 404, detail: 'Contract not found' }, { status: 404, statusText: 'Not Found' });
+    backend.expectOne('/api/contracts/c1').flush({ status: 404, detail: 'Contrat introuvable.' }, { status: 404, statusText: 'Not Found' });
     fixture.detectChanges();
 
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('Contract not found');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Contrat introuvable.');
   });
 
   it('stops polling when the page is destroyed', () => {

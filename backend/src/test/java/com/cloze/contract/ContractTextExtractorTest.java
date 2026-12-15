@@ -51,9 +51,9 @@ class ContractTextExtractorTest {
     @Test
     void corruptedFilesFailWithReadableMessage() {
         assertThatThrownBy(() -> extractor.extract("%PDF-1.7 not really a pdf".getBytes(), ContractFileType.PDF))
-                .isInstanceOf(IngestionException.class).hasMessageContaining("PDF cannot be read");
+                .isInstanceOf(IngestionException.class).hasMessageContaining("Le PDF est illisible");
         assertThatThrownBy(() -> extractor.extract(new byte[] {'P', 'K', 3, 4, 0, 0}, ContractFileType.DOCX))
-                .isInstanceOf(IngestionException.class).hasMessageContaining("DOCX cannot be read");
+                .isInstanceOf(IngestionException.class).hasMessageContaining("Le DOCX est illisible");
     }
 
     @Test

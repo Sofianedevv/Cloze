@@ -33,6 +33,7 @@ import java.util.stream.IntStream;
 @Service
 public class ContractQuestionService {
 
+    static final String PROVIDER_ERROR = "Le fournisseur du modèle de langage a renvoyé une erreur. Réessayez plus tard.";
     public static final String INSUFFICIENT_EVIDENCE_MESSAGE = "Information absente ou insuffisamment étayée dans le document.";
 
     static final String SYSTEM_PROMPT = """
@@ -92,7 +93,7 @@ public class ContractQuestionService {
                         return Flux.just(event("error", new ErrorEvent(e.getMessage())));
                     }
                     log.error("Question on contract {} failed", contractId, e);
-                    return Flux.just(event("error", new ErrorEvent("Unexpected error")));
+                    return Flux.just(event("error", new ErrorEvent("Erreur inattendue.")));
                 });
     }
 
@@ -120,7 +121,7 @@ public class ContractQuestionService {
                 .filter(StringUtils::hasLength)
                 .doOnNext(answer::append)
                 .map(t -> event("token", new TokenEvent(t)))
-                .onErrorMap(e -> new AiProviderException("The language model provider returned an error. Try again later.", e));
+                .onErrorMap(e -> new AiProviderException(PROVIDER_ERROR, e));
         return Flux.concat(
                 Flux.just(event("citations", citations(chunks)), event("status", new StatusEvent("generating"))),
                 tokens,
@@ -138,7 +139,7 @@ public class ContractQuestionService {
         try {
             return embeddingModel.embed(question);
         } catch (RuntimeException e) {
-            throw new AiProviderException("The embedding provider returned an error. Try again later.", e);
+            throw new AiProviderException("Le service de recherche dans le contrat a renvoyé une erreur. Réessayez plus tard.", e);
         }
     }
 

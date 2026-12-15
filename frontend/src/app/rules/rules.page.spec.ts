@@ -107,10 +107,10 @@ describe('RulesPage', () => {
 
     backend
       .expectOne('/api/risk-rules')
-      .flush({ status: 409, detail: 'A risk rule with this code already exists' }, { status: 409, statusText: 'Conflict' });
+      .flush({ status: 409, detail: 'Une règle de risque avec ce code existe déjà.' }, { status: 409, statusText: 'Conflict' });
     fixture.detectChanges();
 
-    expect(el.querySelector('form [role=alert]')?.textContent).toContain('already exists');
+    expect(el.querySelector('form [role=alert]')?.textContent).toContain('existe déjà');
     expect(button('Créer la règle').disabled).toBe(false);
   });
 
@@ -147,10 +147,10 @@ describe('RulesPage', () => {
     expect(toggle().getAttribute('aria-checked')).toBe('false');
 
     toggle().click();
-    backend.expectOne('/api/risk-rules/id-JURISDICTION').flush({ status: 500, detail: 'Unexpected error' }, { status: 500, statusText: 'Server Error' });
+    backend.expectOne('/api/risk-rules/id-JURISDICTION').flush({ status: 500, detail: 'Erreur inattendue.' }, { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
     expect(toggle().getAttribute('aria-checked')).toBe('false');
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('Unexpected error');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Erreur inattendue.');
   });
 
   it('deletes a rule only once confirmed', () => {

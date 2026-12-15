@@ -46,7 +46,7 @@ class ContractTextExtractor {
         try (OutlinedPdfReader reader = new OutlinedPdfReader(bytes)) {
             return reader.get();
         } catch (IOException | RuntimeException e) {
-            throw new IngestionException("The PDF cannot be read: the file is corrupted or password-protected.", e);
+            throw new IngestionException("Le PDF est illisible : le fichier est endommagé ou protégé par un mot de passe.", e);
         }
     }
 
@@ -74,7 +74,7 @@ class ContractTextExtractor {
             addSection(sections, title, body);
             return sections;
         } catch (IOException | RuntimeException e) {
-            throw new IngestionException("The DOCX cannot be read: the file is corrupted or is not a Word document.", e);
+            throw new IngestionException("Le DOCX est illisible : le fichier est endommagé ou n’est pas un document Word.", e);
         }
     }
 

@@ -43,9 +43,9 @@ public class ContractQuestionController {
     Flux<ServerSentEvent<Object>> ask(@PathVariable UUID id, @Valid @RequestBody AskRequest request,
                                       @AuthenticationPrincipal AuthenticatedUser user) {
         Contract contract = contracts.findByIdAndOrganizationId(id, user.organizationId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Contract not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Contrat introuvable."));
         if (contract.getStatus() != ContractStatus.READY) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The contract is not indexed yet (status " + contract.getStatus() + ")");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ContractAnalysisController.NOT_INDEXED);
         }
         quota.acquire(user.organizationId());
         return questions.ask(id, user.organizationId(), request.question());

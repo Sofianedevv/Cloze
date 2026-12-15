@@ -64,7 +64,7 @@ describe('RegisterPage', () => {
 
     backend
       .expectOne('/api/auth/register')
-      .flush({ status: 409, detail: 'An account already exists for this email' }, { status: 409, statusText: 'Conflict' });
+      .flush({ status: 409, detail: 'Un compte existe déjà pour cet e-mail.' }, { status: 409, statusText: 'Conflict' });
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
 

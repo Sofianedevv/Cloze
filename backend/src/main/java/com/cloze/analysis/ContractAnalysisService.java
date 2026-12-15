@@ -79,8 +79,8 @@ public class ContractAnalysisService {
     /** 502: the model kept returning output that does not parse or validate. The errors go to the logs, not to the client. */
     static final class InvalidAnalysisOutputException extends ResponseStatusException {
         InvalidAnalysisOutputException(int attempts) {
-            super(HttpStatus.BAD_GATEWAY, "The language model did not return a valid analysis after " + attempts
-                    + " attempts. Try again later.");
+            super(HttpStatus.BAD_GATEWAY, "Le modèle de langage n’a pas produit d’analyse valide après " + attempts
+                    + " tentatives. Réessayez plus tard.");
         }
     }
 
@@ -193,7 +193,7 @@ public class ContractAnalysisService {
             return chatClient.prompt().messages(conversation).call().chatResponse();
         } catch (RuntimeException e) {
             log.warn("Analysis of contract {}: chat provider error", contractId, e);
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The language model provider returned an error. Try again later.", e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, ContractQuestionService.PROVIDER_ERROR, e);
         }
     }
 

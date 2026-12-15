@@ -81,12 +81,12 @@ public class ContractIngestionService {
                 return;
             }
             byte[] bytes = files.find(contractId, organizationId)
-                    .orElseThrow(() -> new IngestionException("The uploaded file is missing. Upload the contract again.", null));
+                    .orElseThrow(() -> new IngestionException("Le fichier importé est introuvable. Importez à nouveau le contrat.", null));
             ContractFileType type = ContractFileType.detect(contract.getFileName(), bytes)
-                    .orElseThrow(() -> new IngestionException("Only PDF and DOCX files are accepted.", null));
+                    .orElseThrow(() -> new IngestionException("Seuls les fichiers PDF et DOCX sont acceptés.", null));
             List<Document> chunks = splitter.apply(extractor.extract(bytes, type));
             if (chunks.isEmpty()) {
-                throw new IngestionException("No text found in the file: scanned documents (images) are not supported.", null);
+                throw new IngestionException("Aucun texte trouvé dans le fichier : les documents scannés (images) ne sont pas pris en charge.", null);
             }
             List<float[]> embeddings = embed(chunks);
             tx.executeWithoutResult(status -> {
@@ -98,7 +98,7 @@ public class ContractIngestionService {
             fail(contractId, organizationId, e.getMessage());
         } catch (RuntimeException e) {
             log.error("Ingestion of contract {} failed", contractId, e);
-            fail(contractId, organizationId, "Internal error while indexing the contract. Upload it again; contact support if it keeps failing.");
+            fail(contractId, organizationId, "Erreur interne pendant l’indexation du contrat. Importez-le à nouveau ; contactez le support si l’erreur persiste.");
         }
     }
 
@@ -106,7 +106,7 @@ public class ContractIngestionService {
         try {
             return embeddingModel.embed(chunks, EmbeddingOptions.builder().build(), batching);
         } catch (RuntimeException e) {
-            throw new IngestionException("The embedding provider returned an error. Upload the contract again later.", e);
+            throw new IngestionException("Le service d’indexation a renvoyé une erreur. Importez à nouveau le contrat plus tard.", e);
         }
     }
 

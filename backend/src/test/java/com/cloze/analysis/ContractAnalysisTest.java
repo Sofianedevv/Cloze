@@ -205,7 +205,8 @@ class ContractAnalysisTest {
 
         assertThat(res).hasStatus(HttpStatus.BAD_GATEWAY).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(res).bodyJson().extractingPath("$.detail").asString()
-                .contains("did not return a valid analysis").doesNotContain("summary");
+                .isEqualTo("Le modèle de langage n’a pas produit d’analyse valide après " + properties.maxAttempts()
+                        + " tentatives. Réessayez plus tard.");
         assertThat(promptsWithMarker()).hasSize(properties.maxAttempts());
         Map<String, Object> run = jdbc.queryForMap("select * from analysis_runs where contract_id = ?", aliceContract);
         assertThat(run).containsEntry("outcome", "INVALID_OUTPUT")
@@ -220,7 +221,7 @@ class ContractAnalysisTest {
         MvcTestResult res = analyze(alice, aliceContract);
 
         assertThat(res).hasStatus(HttpStatus.BAD_GATEWAY).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
-        assertThat(res).bodyJson().extractingPath("$.detail").asString().contains("provider").doesNotContain("503");
+        assertThat(res).bodyJson().extractingPath("$.detail").asString().contains("fournisseur du modèle de langage").doesNotContain("503");
         assertThat(runCount(aliceContract)).isZero();
     }
 
@@ -231,7 +232,7 @@ class ContractAnalysisTest {
         MvcTestResult res = analyze(alice, aliceContract);
 
         assertThat(res).hasStatus(HttpStatus.BAD_GATEWAY);
-        assertThat(res).bodyJson().extractingPath("$.detail").asString().contains("provider");
+        assertThat(res).bodyJson().extractingPath("$.detail").asString().contains("fournisseur du modèle de langage");
         Map<String, Object> run = jdbc.queryForMap("select * from analysis_runs where contract_id = ?", aliceContract);
         // attempts = calls made, the failed one included; tokens = the one call that answered
         assertThat(run).containsEntry("outcome", "PROVIDER_ERROR")
@@ -279,7 +280,7 @@ class ContractAnalysisTest {
         MvcTestResult res = latest(bob, aliceContract);
 
         assertThat(res).hasStatus(HttpStatus.NOT_FOUND).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
-        assertThat(res).bodyJson().extractingPath("$.detail").isEqualTo("Contract not found");
+        assertThat(res).bodyJson().extractingPath("$.detail").isEqualTo("Contrat introuvable.");
         assertThat(latest(alice, UUID.randomUUID())).hasStatus(HttpStatus.NOT_FOUND);
     }
 
