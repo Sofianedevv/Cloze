@@ -7,6 +7,7 @@ import com.cloze.analysis.ContractAnalysis.SummaryItem;
 import com.cloze.analysis.ContractAnalysis.VerificationStatus;
 import com.cloze.contract.ContractChunk;
 import com.cloze.contract.ContractChunkRepository;
+import com.knuddels.jtokkit.api.EncodingType;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import org.slf4j.Logger;
@@ -19,6 +20,8 @@ import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.template.NoOpTemplateRenderer;
+import org.springframework.ai.tokenizer.JTokkitTokenCountEstimator;
+import org.springframework.ai.tokenizer.TokenCountEstimator;
 import org.springframework.ai.util.JacksonUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,6 +38,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -84,6 +88,16 @@ public class ContractAnalysisService {
         }
     }
 
+    /** 422: the whole contract does not fit in one analysis prompt; questions still work, they send only some excerpts. */
+    static final class ContractTooLongException extends ResponseStatusException {
+        ContractTooLongException(int estimatedTokens, int maxTokens) {
+            super(HttpStatus.UNPROCESSABLE_CONTENT, String.format(Locale.FRANCE,
+                    "Ce contrat est trop long pour une analyse complète : environ %,d tokens, pour %,d au plus. "
+                            + "L’assistant Q&A reste disponible : il ne lit que les passages utiles à chaque question.",
+                    estimatedTokens, maxTokens));
+        }
+    }
+
     private record Rule(String code, String title, String description, RiskSeverity severity) {}
 
     private record RecordedRun(UUID id, Instant createdAt) {}
@@ -94,6 +108,8 @@ public class ContractAnalysisService {
     private final JdbcTemplate jdbc;
     private final RagProperties costs;
     private final AnalysisProperties properties;
+    // the gpt-4.1 / gpt-4o tokenizer: an estimate for another configured model, enough for a limit with a wide margin
+    private final TokenCountEstimator tokenCounter = new JTokkitTokenCountEstimator(EncodingType.O200K_BASE);
     // the mapper Spring MVC answers with: a stored analysis reads back exactly as the client first received it
     private final JsonMapper jsonMapper;
     // BeanOutputConverter's default mapper, plus unknown enum values read as null and missing numbers as 0:
@@ -134,11 +150,20 @@ public class ContractAnalysisService {
                 contractId, organizationId).stream().findFirst();
     }
 
+    /**
+     * The caller has checked ownership and READY status and taken the quota, so this work is rate-limited even when
+     * it ends in a refusal. A contract too long for one prompt is refused here (422), before any model call.
+     */
     public ContractAnalysisResponse analyze(UUID contractId, UUID organizationId) {
         long start = System.nanoTime();
         List<ContractChunk> contractChunks = chunks.findByContractIdAndOrganizationIdOrderByChunkIndex(contractId, organizationId);
         Map<String, Rule> rules = enabledRules(organizationId);
-        List<Message> conversation = new ArrayList<>(List.of(new UserMessage(userPrompt(contractChunks, rules))));
+        String prompt = userPrompt(contractChunks, rules);
+        int estimatedTokens = tokenCounter.estimate(SYSTEM_PROMPT) + tokenCounter.estimate(prompt);
+        if (estimatedTokens > properties.maxInputTokens()) {
+            throw new ContractTooLongException(estimatedTokens, properties.maxInputTokens());
+        }
+        List<Message> conversation = new ArrayList<>(List.of(new UserMessage(prompt)));
         int promptTokens = 0;
         int completionTokens = 0;
         String model = "unknown";

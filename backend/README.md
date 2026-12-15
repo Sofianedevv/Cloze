@@ -54,7 +54,7 @@ Optionnelles (défaut ; bornes vérifiées au démarrage) :
 
 - `OPENAI_CHAT_MODEL` (`gpt-4.1-mini`), `OPENAI_CHAT_INPUT_COST` / `OPENAI_CHAT_OUTPUT_COST` (0,40 / 1,60 USD par million de tokens ; ≥ 0)
 - `RAG_MIN_RELEVANCE` (0,35 ; 0..1)
-- `ANALYSIS_MAX_ATTEMPTS` (3 ; 1..5), `ANALYSIS_MIN_QUOTE_SIMILARITY` (0,85 ; 0..1), `ORG_REQUESTS_PER_HOUR` (60 ; ≥ 1)
+- `ANALYSIS_MAX_ATTEMPTS` (3 ; 1..5), `ANALYSIS_MIN_QUOTE_SIMILARITY` (0,85 ; 0..1), `ORG_REQUESTS_PER_HOUR` (60 ; ≥ 1), `ANALYSIS_MAX_INPUT_TOKENS` (200 000 ; ≥ 1 000 : tokens estimés du prompt d'analyse complète au-delà desquels l'analyse est refusée en 422)
 
 Les tests (`ContractTenantIsolationTest`, `ContractIngestionTest`, `ContractTextExtractorTest`) démarrent leur propre `pgvector/pgvector:pg17` via Testcontainers (`@ServiceConnection`), sans dépendre du compose. Données seedées en JDBC, tenants neufs à chaque test. Le client d'embeddings est remplacé par `DeterministicEmbeddingModel` (`src/test/resources/config/application.yml` coupe l'auto-configuration OpenAI) ; PDF et DOCX de test sont générés en mémoire (`ContractFiles`).
 
@@ -181,12 +181,13 @@ Toutes en `ProblemDetail` (`Content-Type: application/problem+json`), par exempl
 | 401 | identifiants absents ou faux (sans en-tête `WWW-Authenticate` : pas de popup navigateur) | non |
 | 404 | contrat absent ou d'une autre organisation (même réponse) | non |
 | 409 | contrat pas encore `READY` (`UPLOADED`, `PROCESSING` ou `FAILED` : relire `GET /api/contracts/{id}`) | non |
+| 422 (`analysis`) | `detail` « Ce contrat est trop long pour une analyse complète : environ N tokens, pour M au plus… » : prompt estimé (tokenizer `o200k_base`) au-delà de `ANALYSIS_MAX_INPUT_TOKENS` ; aucun appel au modèle ni run, mais une requête de quota consommée (le contrôle coûte du calcul) ; les questions restent possibles | non |
 | 429 | quota de l'organisation atteint : 60 requêtes (questions + analyses) par heure civile, compteur remis à zéro à l'heure pile ; pas d'en-tête `Retry-After` | non |
 | 502 (`analysis`) | `detail` « … n’a pas produit d’analyse valide après N tentatives … » : sortie toujours invalide, run enregistré `INVALID_OUTPUT` avec les tokens de toutes les tentatives | oui |
 | 502 (`analysis`) | `detail` « Le fournisseur du modèle de langage a renvoyé une erreur … » : panne du fournisseur ; à la 1ʳᵉ tentative aucun run, ensuite run `PROVIDER_ERROR` avec les tokens des tentatives déjà répondues (`attempts` compte l'appel en panne) | oui |
 | 500 | erreur inattendue (par exemple base indisponible), `detail` « Erreur inattendue. », aucun run enregistré | oui |
 
-Le quota est pris après les contrôles 404/409 et avant tout appel IA. Côté `ask/stream`, il est aussi consommé quand le garde-fou refuse sans appeler le modèle (`refusal` + `done` sans `runId`). Une fois le flux ouvert (HTTP 200), une panne du fournisseur d'embeddings ou de chat arrive dans un événement SSE `error` (`{"detail": "..."}`), pas en 502.
+Le quota est pris après les contrôles 404/409, avant le contrôle de longueur 422 de `analysis` et avant tout appel IA. Côté `ask/stream`, il est aussi consommé quand le garde-fou refuse sans appeler le modèle (`refusal` + `done` sans `runId`). Une fois le flux ouvert (HTTP 200), une panne du fournisseur d'embeddings ou de chat arrive dans un événement SSE `error` (`{"detail": "..."}`), pas en 502.
 
 ## Raccourcis connus
 

@@ -306,6 +306,31 @@ class ContractAnalysisTest {
     }
 
     @Test
+    void contractTooLongForOnePromptIs422WithoutModelCall() {
+        UUID longContract = contract(orgA, alice, "READY");
+        String longMarker = "MARKER" + UUID.randomUUID().toString().replace("-", "");
+        // three chunks of ~8,000 tokens each: past the test limit (20,000) only once put together
+        for (int i = 0; i < 3; i++) {
+            chunk(longContract, orgA, i, i + 1, (i == 0 ? longMarker + " " : "") + "clause ".repeat(8_000));
+        }
+        chatModel.script(longMarker, validReply());
+
+        MvcTestResult res = analyze(alice, longContract);
+
+        assertThat(res).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(res).bodyJson().extractingPath("$.detail").asString()
+                .startsWith("Ce contrat est trop long pour une analyse complète : environ ")
+                .contains("L’assistant Q&A reste disponible");
+        assertThat(chatModel.prompts()).noneMatch(p -> p.contains(longMarker));
+        // the quota is taken first: the loading and tokenizing work stays rate-limited
+        assertThat(usedRequests(orgA)).isEqualTo(1);
+        assertThat(runCount(longContract)).isZero();
+        // a contract that fits is still analyzed
+        chatModel.script(marker, validReply());
+        assertThat(analyze(alice, aliceContract)).hasStatusOk();
+    }
+
+    @Test
     void organizationOverItsHourlyQuotaGetsTooManyRequestsWithoutModelCall() {
         jdbc.update("insert into organization_llm_usage (organization_id, window_start, requests) values (?, date_trunc('hour', now()), ?)",
                 orgA, properties.orgRequestsPerHour());

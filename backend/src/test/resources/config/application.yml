@@ -11,5 +11,8 @@ cloze:
     # fixed test rates: cost assertions check the formula, independently of the production model's default prices
     input-cost-per-million-tokens: 0.40
     output-cost-per-million-tokens: 1.60
+  analysis:
+    # small enough that a too-long contract is a cheap fixture, far above the prompts of the other tests
+    max-input-tokens: 20000
   security:
     jwt-secret: test-only-jwt-secret-of-at-least-32-bytes

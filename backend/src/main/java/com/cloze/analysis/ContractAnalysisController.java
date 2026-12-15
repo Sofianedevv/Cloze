@@ -53,6 +53,7 @@ public class ContractAnalysisController {
         if (contract.getStatus() != ContractStatus.READY) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, NOT_INDEXED);
         }
+        // before any costly work: loading and tokenizing a whole contract is rate-limited too, even when it ends in 422
         quota.acquire(user.organizationId());
         return analyses.analyze(id, user.organizationId());
     }

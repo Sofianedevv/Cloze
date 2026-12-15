@@ -51,3 +51,8 @@ cloze:
     min-quote-similarity: ${ANALYSIS_MIN_QUOTE_SIMILARITY:0.85}
     # questions + analyses an organization may start per clock hour (HTTP 429 beyond)
     org-requests-per-hour: ${ORG_REQUESTS_PER_HOUR:60}
+    # whole-contract prompt (excerpts + rules + JSON format) above which an analysis is refused before any model call (422).
+    # gpt-4.1 reads ~1M tokens, but each attempt pays the whole prompt again (~0.40 USD per 200k at 2 USD/M) and takes
+    # minutes: 200k (several hundred pages) keeps an analysis affordable and within HTTP timeouts. Questions are not
+    # concerned: they only send the relevant excerpts.
+    max-input-tokens: ${ANALYSIS_MAX_INPUT_TOKENS:200000}
