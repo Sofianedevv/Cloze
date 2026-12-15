@@ -24,6 +24,7 @@ const integer = new Intl.NumberFormat('fr-FR');
 const seconds = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const usd = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumSignificantDigits: 3 });
 const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+const day = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' });
 
 export function formatInteger(value: number): string {
   return integer.format(value);
@@ -39,4 +40,8 @@ export function formatSeconds(latencyMs: number): string {
 
 export function formatDate(iso: string): string {
   return date.format(new Date(iso));
+}
+
+export function formatDay(iso: string): string {
+  return day.format(new Date(iso));
 }

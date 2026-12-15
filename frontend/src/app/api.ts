@@ -25,6 +25,14 @@ export interface ContractResponse {
   failureReason: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Upload + the organization's retention: the daily purge deletes the contract after it. */
+  expiresAt: string;
+}
+
+/** OrganizationController.OrganizationResponse: the caller's own organization. */
+export interface OrganizationResponse {
+  name: string;
+  retentionDays: number;
 }
 
 export type RiskSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';

@@ -15,6 +15,8 @@ public class Organization {
     private UUID id;
     private String name;
     private Instant createdAt;
+    /** Days a contract is kept after its upload (30 to 3650, V8). */
+    private int retentionDays;
 
     protected Organization() {
     }
@@ -22,4 +24,5 @@ public class Organization {
     public UUID getId() { return id; }
     public String getName() { return name; }
     public Instant getCreatedAt() { return createdAt; }
+    public int getRetentionDays() { return retentionDays; }
 }

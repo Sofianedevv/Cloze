@@ -3,8 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { ApiError, ContractResponse, errorMessage } from '../api';
 import { AuthService } from '../auth/auth.service';
-import { STATUS_LABEL, formatDate } from '../format';
+import { STATUS_LABEL, formatDate, formatDay } from '../format';
 import { Icon } from '../icon';
+import { LegalLinks, NOT_LEGAL_ADVICE } from '../legal/legal-links';
 import { ContractApi } from './contract-api.service';
 
 interface ContractRow {
@@ -15,17 +16,19 @@ interface ContractRow {
   statusLabel: string;
   failureReason: string | null;
   date: string;
+  expires: string;
 }
 
 @Component({
   selector: 'app-contracts',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, LegalLinks],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="topbar">
       <span class="wordmark">Cloze</span>
       <span class="spacer"></span>
       <a class="btn ghost" routerLink="/rules">Règles de risque</a>
+      <a class="btn ghost" routerLink="/settings">Paramètres</a>
       <span class="account muted">{{ auth.email() }}</span>
       <button class="btn ghost" type="button" aria-label="Se déconnecter" (click)="logout()">
         <app-icon name="logout" /><span class="btn-label">Se déconnecter</span>
@@ -73,7 +76,7 @@ interface ContractRow {
       } @else if (rows().length) {
         <div class="table">
           <div class="contract-item head-row" aria-hidden="true">
-            <div class="contract-row head"><span>Contrat</span><span>Fichier</span><span>Statut</span><span>Importé le</span></div>
+            <div class="contract-row head"><span>Contrat</span><span>Fichier</span><span>Statut</span><span>Importé le</span><span>Supprimé le</span></div>
             <span class="row-actions"></span>
           </div>
           <ul class="contract-list">
@@ -84,6 +87,7 @@ interface ContractRow {
                   <span class="mono muted">{{ row.fileName }}</span>
                   <span class="status" [attr.data-status]="row.status" [attr.title]="row.failureReason">{{ row.statusLabel }}</span>
                   <span class="mono muted">{{ row.date }}</span>
+                  <span class="mono muted" title="Fin de la durée de conservation : la purge quotidienne supprime le contrat">{{ row.expires }}</span>
                 </a>
                 <div class="row-actions">
                   <button class="btn ghost icon-only" type="button" [attr.aria-label]="'Supprimer ' + row.title"
@@ -104,6 +108,11 @@ interface ContractRow {
           </ul>
         </div>
       }
+
+      <footer class="legal-footer">
+        <p class="small muted">{{ notLegalAdvice }}</p>
+        <app-legal-links />
+      </footer>
     </main>
   `,
 })
@@ -122,6 +131,7 @@ export class ContractsPage {
   /** Contract whose deletion awaits confirmation in its row. */
   readonly confirming = signal<string | null>(null);
   readonly deleting = signal<string | null>(null);
+  protected readonly notLegalAdvice = NOT_LEGAL_ADVICE;
 
   constructor() {
     this.api
@@ -213,5 +223,6 @@ function toRow(c: ContractResponse): ContractRow {
     statusLabel: STATUS_LABEL[c.status],
     failureReason: c.failureReason,
     date: formatDate(c.createdAt),
+    expires: formatDay(c.expiresAt),
   };
 }

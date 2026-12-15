@@ -170,7 +170,7 @@ a.inline:hover { text-decoration-thickness: 2px; }
 .contract-list { list-style: none; margin: 0; padding: 0; }
 .contract-list li + li, .skeleton-row + .skeleton-row { border-top: 1px solid var(--line); }
 .contract-row {
-  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) 120px 160px; align-items: center; gap: 16px;
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) 120px 160px 120px; align-items: center; gap: 16px;
   height: 48px; padding: 0 20px; transition: background-color var(--fast) var(--ease);
 }
 .contract-row.head { height: 36px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; color: var(--muted); }
@@ -308,7 +308,33 @@ app-pdf-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .rule header { display: flex; align-items: center; gap: 12px; }
 .rule.disabled h3, .rule.disabled .sev { opacity: 0.55; }
 .rule-form { display: flex; flex-direction: column; gap: 14px; }
-.form-actions { display: flex; gap: 8px; }
+.form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Settings: one card per concern; deletion asks for the password (and the name) before anything goes */
+.panel { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.danger-zone { border-color: color-mix(in srgb, var(--negative) 32%, transparent); }
+.inline-form { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.inline-form .field { width: 180px; }
+.inline-form .btn { margin-top: 22px; }
+.erase-form { display: flex; flex-direction: column; gap: 14px; max-width: 420px; }
+
+/* Legal: not-legal-advice line, the four legal links, and the legal pages themselves */
+.disclaimer { color: var(--text-2); }
+.hero-copy .disclaimer { max-width: 520px; padding-left: 12px; border-left: 2px solid var(--line-strong); }
+.side-head .disclaimer { color: var(--muted); }
+.legal-links { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; color: var(--text-2); }
+.legal-links a { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.legal-links a:hover { color: var(--text); }
+.legal-footer { display: flex; flex-direction: column; gap: 8px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
+.legal { gap: 24px; line-height: 22px; }
+.legal section { display: flex; flex-direction: column; gap: 10px; }
+.legal ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.legal a { text-decoration: underline; text-underline-offset: 3px; }
+.legal .facts { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr; gap: 8px 24px; margin: 0; }
+.legal .facts dt { color: var(--muted); }
+.legal .facts dd { margin: 0; }
+.legal .todo { font-family: var(--mono); font-size: 12px; color: var(--unverified); }
+@media (max-width: 640px) { .legal .facts { grid-template-columns: 1fr; } .legal .facts dd { margin-bottom: 8px; } }
 .rule-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); }
 .rule-confirm > span { flex: 1; min-width: 200px; }
 .switch { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font-size: 13px; color: var(--text-2); cursor: pointer; }
@@ -488,7 +514,8 @@ app-pdf-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .doc-pane { order: -1; height: 70vh; border-bottom: 1px solid var(--line); }
   .side { border-right: 0; }
   .contract-row { grid-template-columns: minmax(0, 1fr) 100px; }
-  .contract-row > span:nth-child(2), .contract-row > span:nth-child(4) { display: none; }
+  .contract-row > span:nth-child(2), .contract-row > span:nth-child(4), .contract-row > span:nth-child(5) { display: none; }
+  .site-footer { flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px 16px; }
   .page { padding: 24px 16px; }
   /* the top bar keeps its actions on one line: the account goes, logout keeps only its icon */
   .topbar { padding: 0 16px; }

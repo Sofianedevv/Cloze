@@ -1,6 +1,7 @@
 package com.cloze.contract;
 
 import com.cloze.analysis.OrganizationQuota;
+import com.cloze.organization.OrganizationRepository;
 import com.cloze.security.AuthenticatedUser;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -45,15 +46,18 @@ public class ContractController {
     private final ContractFileStore files;
     private final TransactionTemplate tx;
     private final OrganizationQuota quota;
+    private final OrganizationRepository organizations;
 
     public ContractController(ContractRepository contracts, ContractChunkRepository chunks, ContractIngestionService ingestion,
-                              ContractFileStore files, TransactionTemplate tx, OrganizationQuota quota) {
+                              ContractFileStore files, TransactionTemplate tx, OrganizationQuota quota,
+                              OrganizationRepository organizations) {
         this.contracts = contracts;
         this.chunks = chunks;
         this.ingestion = ingestion;
         this.files = files;
         this.tx = tx;
         this.quota = quota;
+        this.organizations = organizations;
     }
 
     /** Size limit: spring.servlet.multipart.max-file-size (413 before reaching here). Processing continues asynchronously. */
@@ -80,20 +84,21 @@ public class ContractController {
         ingestion.ingest(contract.getId(), user.organizationId());
         return ResponseEntity.accepted()
                 .location(URI.create("/api/contracts/" + contract.getId()))
-                .body(ContractResponse.from(contract));
+                .body(ContractResponse.from(contract, organizations.retentionDays(user.organizationId())));
     }
 
     @GetMapping
     List<ContractResponse> list(@AuthenticationPrincipal AuthenticatedUser user) {
+        int retentionDays = organizations.retentionDays(user.organizationId());
         return contracts.findAllByOrganizationIdOrderByCreatedAtDesc(user.organizationId()).stream()
-                .map(ContractResponse::from).toList();
+                .map(c -> ContractResponse.from(c, retentionDays)).toList();
     }
 
     /** Status endpoint: status and failureReason tell the client when ingestion is done. */
     @GetMapping("/{id}")
     ContractResponse get(@PathVariable UUID id, @AuthenticationPrincipal AuthenticatedUser user) {
         return contracts.findByIdAndOrganizationId(id, user.organizationId())
-                .map(ContractResponse::from)
+                .map(c -> ContractResponse.from(c, organizations.retentionDays(user.organizationId())))
                 .orElseThrow(ContractController::notFound);
     }
 

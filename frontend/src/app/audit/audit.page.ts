@@ -50,6 +50,7 @@ type Tab = 'summary' | 'risks' | 'ask';
                 </div>
               }
             }
+            <p class="disclaimer small">Aide à l’analyse, pas un conseil juridique : vérifiez chaque point dans le document.</p>
             <div class="tabs" role="tablist">
               @for (t of tabs; track t.id) {
                 <button type="button" role="tab" [attr.aria-selected]="tab() === t.id" (click)="tab.set(t.id)">{{ t.label }}</button>

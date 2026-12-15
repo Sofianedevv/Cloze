@@ -23,6 +23,10 @@ spring:
       moderation: none
     openai:
       api-key: ${OPENAI_API_KEY}
+      # whole request, per attempt: a full analysis of a long contract can take minutes
+      timeout: ${OPENAI_TIMEOUT:300s}
+      # a retry sends the same excerpts again, nothing more
+      max-retries: ${OPENAI_MAX_RETRIES:3}
       embedding:
         # must match vector(1536) in contract_chunks.embedding
         model: text-embedding-3-small
@@ -31,6 +35,9 @@ spring:
         model: ${OPENAI_CHAT_MODEL:gpt-4.1}
         # answers must stick to the excerpts; remove if the configured model rejects temperature (reasoning models)
         temperature: 0
+        # never ask OpenAI to keep completions (dashboard / distillation); this does not change the provider's own
+        # abuse-monitoring retention, which only a Zero Data Retention agreement on the OpenAI account removes
+        store: false
 cloze:
   security:
     # HMAC-SHA256 key of the login tokens: at least 32 bytes, never committed
@@ -56,3 +63,6 @@ cloze:
     # minutes: 200k (several hundred pages) keeps an analysis affordable and within HTTP timeouts. Questions are not
     # concerned: they only send the relevant excerpts.
     max-input-tokens: ${ANALYSIS_MAX_INPUT_TOKENS:200000}
+  retention:
+    # daily purge of contracts older than their organization's retention (organizations.retention_days); "-" turns it off
+    purge-cron: ${RETENTION_PURGE_CRON:0 30 3 * * *}

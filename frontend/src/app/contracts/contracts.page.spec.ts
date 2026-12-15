@@ -14,6 +14,7 @@ const contract = (id: string, status: ContractResponse['status']): ContractRespo
   failureReason: null,
   createdAt: '2026-12-14T10:00:00Z',
   updatedAt: '2026-12-14T10:00:00Z',
+  expiresAt: '2027-12-14T10:00:00Z',
 });
 
 /** jsdom has no DragEvent: the page only reads these two members. */
@@ -46,6 +47,8 @@ describe('ContractsPage', () => {
     expect(el.querySelector('.skeleton-row')).toBeNull();
     const statuses = Array.from(el.querySelectorAll('a.contract-row .status')).map((s) => s.textContent?.trim());
     expect(statuses).toEqual(['Prêt', 'Indexation']);
+    // end of the retention period, from the server's expiresAt
+    expect(el.querySelector('a.contract-row > span:last-child')?.textContent).toContain('2027');
   });
 
   it('guides the user when there is no contract yet', () => {

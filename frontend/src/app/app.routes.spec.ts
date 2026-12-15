@@ -8,6 +8,7 @@ import { LoginPage } from './auth/login.page';
 import { RegisterPage } from './auth/register.page';
 import { ContractsPage } from './contracts/contracts.page';
 import { LandingPage } from './landing/landing.page';
+import { LegalPage } from './legal/legal.page';
 
 const SESSION = { token: 't', expiresAt: new Date(Date.now() + 3600_000).toISOString(), email: 'a@b.test' };
 
@@ -55,6 +56,14 @@ describe('routes', () => {
     const h = await harness(true);
     expect(await h.navigateByUrl('/register')).toBeInstanceOf(ContractsPage);
     expect(TestBed.inject(Router).url).toBe('/');
+  });
+
+  it('serves the legal pages signed out and signed in', async () => {
+    const page = await (await harness(false)).navigateByUrl('/legal/confidentialite', LegalPage);
+    expect(page.doc()).toBe('confidentialite');
+    TestBed.resetTestingModule();
+    sessionStorage.clear();
+    expect(await (await harness(true)).navigateByUrl('/legal/cgu')).toBeInstanceOf(LegalPage);
   });
 
   it('sends unknown paths to /', async () => {

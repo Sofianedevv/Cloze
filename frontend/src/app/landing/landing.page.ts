@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../icon';
+import { LegalLinks, NOT_LEGAL_ADVICE } from '../legal/legal-links';
 
 // Facts below come from the backend defaults (application.yml): change them together.
 const GUARDS: readonly { marker: string; title: string; text: string }[] = [
@@ -47,7 +48,7 @@ const PIPELINE: readonly { step: string; detail: string }[] = [
 
 @Component({
   selector: 'app-landing',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, LegalLinks],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'closeMenu()', '(document:click)': 'closeOnOutsideClick($event)' },
   template: `
@@ -91,6 +92,7 @@ const PIPELINE: readonly { step: string; detail: string }[] = [
               <a class="btn primary large" routerLink="/login">Auditer un contrat</a>
               <a class="btn ghost large" href="#garde-fous">Voir les garde-fous</a>
             </div>
+            <p class="disclaimer small">{{ notLegalAdvice }}</p>
           </div>
 
           <!-- the one rich moment: a real-looking report next to the page it cites -->
@@ -187,6 +189,7 @@ const PIPELINE: readonly { step: string; detail: string }[] = [
 
       <footer class="site-footer">
         <span class="wordmark"><span class="mark" aria-hidden="true"></span>Cloze</span>
+        <app-legal-links />
         <span class="mono muted">Audit de contrats sourcé</span>
       </footer>
     </div>
@@ -201,6 +204,7 @@ export class LandingPage {
   protected readonly sections = SECTIONS;
   protected readonly guards = GUARDS;
   protected readonly pipeline = PIPELINE;
+  protected readonly notLegalAdvice = NOT_LEGAL_ADVICE;
 
   /** A click anywhere but the panel or the burger (which toggles on its own) closes the menu. */
   closeOnOutsideClick(event: MouseEvent): void {

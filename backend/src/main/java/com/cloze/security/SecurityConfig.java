@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
@@ -28,7 +29,8 @@ public class SecurityConfig {
     /** Stateless: POST /api/auth/login (or /register) returns a signed JWT, every other request carries it as a bearer token. */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
+                                            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver,
+                                            UserRepository users) throws Exception {
         // 401/403 raised in filters go through ApiExceptionHandler too, so they are ProblemDetail
         AuthenticationEntryPoint toProblemDetail = (req, res, ex) -> resolver.resolveException(req, res, null, ex);
         return http
@@ -44,8 +46,14 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(toProblemDetail)
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(token ->
-                                UsernamePasswordAuthenticationToken.authenticated(TokenService.principal(token), token, List.of()))))
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(token -> {
+                            AuthenticatedUser user = TokenService.principal(token);
+                            // a token outlives the account it was issued for: once the account is erased, it is refused (401)
+                            if (!users.existsByIdAndOrganizationId(user.id(), user.organizationId())) {
+                                throw new InvalidBearerTokenException("Account no longer exists");
+                            }
+                            return UsernamePasswordAuthenticationToken.authenticated(user, token, List.of());
+                        })))
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(toProblemDetail)
                         .accessDeniedHandler((req, res, ex) -> resolver.resolveException(req, res, null, ex)))

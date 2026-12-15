@@ -66,6 +66,10 @@ const EMAIL = /^[^\s@]+@[^\s@]+$/;
           <button class="btn primary large" type="submit" [disabled]="busy() || !valid()">
             {{ busy() ? 'Création…' : 'Créer le compte' }}
           </button>
+          <p class="muted small">
+            En créant un compte, vous acceptez les <a class="inline" routerLink="/legal/cgu">conditions d’utilisation</a>
+            et la <a class="inline" routerLink="/legal/confidentialite">politique de confidentialité</a>.
+          </p>
           <p class="muted small">Déjà un compte ? <a class="inline" routerLink="/login">Se connecter</a></p>
         </form>
       </main>

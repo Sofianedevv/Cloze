@@ -24,6 +24,7 @@ const contract = (status: ContractResponse['status'], fileName = 'bail.pdf'): Co
   failureReason: status === 'FAILED' ? 'Aucun texte trouvé dans le fichier' : null,
   createdAt: '2026-12-14T10:00:00Z',
   updatedAt: '2026-12-14T10:00:00Z',
+  expiresAt: '2027-12-14T10:00:00Z',
 });
 
 describe('AuditPage', () => {
