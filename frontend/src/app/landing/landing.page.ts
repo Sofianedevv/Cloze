@@ -25,16 +25,46 @@ const GUARDS: readonly { marker: string; title: string; text: string }[] = [
     title: 'Coût et latence de chaque appel',
     text: 'Tokens de prompt et de complétion, latence et coût estimé sont enregistrés à chaque analyse et chaque réponse, et affichés à côté du résultat.',
   },
+];
+
+// Facts from the backend: V8 + application.yml (retention, purge, OpenAI options), ErasureService, SecurityConfig.
+const SECURITY: readonly { marker: string; title: string; text: string }[] = [
   {
     marker: 'organization_id',
     title: 'Isolation stricte par organisation',
     text: 'Chaque lecture, recherche vectorielle comprise, est filtrée par organisation dans la requête elle-même. Le document d’un autre client n’existe pas pour vous : 404.',
+  },
+  {
+    marker: '365 j · purge',
+    title: 'Durée de conservation choisie par l’organisation',
+    text: 'Chaque contrat est supprimé, avec son fichier, son texte indexé et ses analyses, à la fin de la durée que vous fixez (365 jours par défaut, de 30 à 3 650). Une purge passe chaque jour.',
+  },
+  {
+    marker: 'effacement',
+    title: 'Suppression immédiate et complète',
+    text: 'Un contrat se supprime depuis la liste ; le compte ou toute l’organisation, depuis les paramètres, après le mot de passe. Les sessions encore ouvertes sont refusées aussitôt après.',
+  },
+  {
+    marker: 'store: false',
+    title: 'Fournisseur IA sous contrat, sans stockage demandé',
+    text: 'Le texte du contrat part chez OpenAI (États-Unis) pour l’indexation et l’analyse, encadré par son accord de traitement des données. Cloze lui demande de ne pas conserver les réponses, et seuls les extraits utiles partent pour une question.',
+  },
+  {
+    marker: 'PDF · DOCX',
+    title: 'Fichiers contrôlés à l’entrée',
+    text: 'Le type est vérifié par la signature du fichier, pas par son nom, avec 20 Mo au plus. Le document est renvoyé sans pouvoir exécuter de script.',
+  },
+  {
+    marker: 'bcrypt · 8 h',
+    title: 'Comptes protégés',
+    text: 'Mots de passe hachés, jamais stockés en clair. La session reste dans l’onglet et expire après 8 heures ; aucun cookie de suivi.',
   },
 ];
 
 const SECTIONS: readonly { id: string; label: string }[] = [
   { id: 'workflow', label: 'Workflow' },
   { id: 'garde-fous', label: 'Garde-fous' },
+  { id: 'securite', label: 'Sécurité' },
   { id: 'architecture', label: 'Architecture' },
 ];
 
@@ -167,6 +197,29 @@ const PIPELINE: readonly { step: string; detail: string }[] = [
           </dl>
         </section>
 
+        <section id="securite" class="band">
+          <div class="band-head">
+            <p class="eyebrow mono">Sécurité</p>
+            <h2><span class="hl">Ce que deviennent vos contrats</span></h2>
+            <p class="muted">Où ils vont, combien de temps ils restent, et comment les effacer</p>
+          </div>
+          <div class="security">
+            <dl class="guards">
+              @for (g of security; track g.marker) {
+                <div class="guard">
+                  <dt><span class="mono marker">{{ g.marker }}</span>{{ g.title }}</dt>
+                  <dd>{{ g.text }}</dd>
+                </div>
+              }
+            </dl>
+            <p class="muted small">
+              Le détail de ce qui est envoyé, et pour combien de temps :
+              <a class="inline" routerLink="/legal/sous-traitance-ia">DPA et conservation IA</a> ·
+              <a class="inline" routerLink="/legal/confidentialite">politique de confidentialité</a>
+            </p>
+          </div>
+        </section>
+
         <section id="architecture" class="band">
           <div class="band-head">
             <p class="eyebrow mono">Architecture</p>
@@ -203,6 +256,7 @@ export class LandingPage {
 
   protected readonly sections = SECTIONS;
   protected readonly guards = GUARDS;
+  protected readonly security = SECURITY;
   protected readonly pipeline = PIPELINE;
   protected readonly notLegalAdvice = NOT_LEGAL_ADVICE;
 

@@ -36,6 +36,7 @@ describe('LandingPage mobile menu', () => {
     expect(links).toEqual([
       ['Workflow', '#workflow'],
       ['Garde-fous', '#garde-fous'],
+      ['Sécurité', '#securite'],
       ['Architecture', '#architecture'],
       ['Connexion', '/login'],
     ]);

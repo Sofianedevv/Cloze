@@ -460,6 +460,7 @@ app-pdf-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .pillars .index { grid-row: span 2; color: var(--muted); padding-top: 4px; }
 .pillars h3, .guard dt { font-size: 17px; line-height: 24px; font-weight: 500; color: var(--text); }
 .pillars p, .guard dd { color: var(--text-2); line-height: 22px; max-width: 60ch; }
+.security { display: flex; flex-direction: column; gap: 16px; }
 .guards { margin: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: clip; }
 .guard { display: flex; flex-direction: column; gap: 6px; padding: 20px 24px; }
 .guard + .guard { border-top: 1px solid var(--line); }
